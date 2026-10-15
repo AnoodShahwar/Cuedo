@@ -21,6 +21,7 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   int get schemaVersion => 1;
+
   Stream<List<PlaceRow>> watchPlaces() => select(places).watch();
 
   Future<void> savePlace(PlacesCompanion entry) =>
@@ -28,6 +29,14 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deletePlace(String id) =>
       (delete(places)..where((t) => t.id.equals(id))).go();
+
+  // NEW: add this method
+  Future<String?> placeName(String id) async {
+    final row = await (select(
+      places,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    return row?.name;
+  }
 }
 
 final db = AppDatabase();

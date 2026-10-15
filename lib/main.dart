@@ -4,9 +4,22 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:native_geofence/native_geofence.dart';
 import 'screens/places_screen.dart';
+import 'data/database.dart';
 
 @pragma('vm:entry-point')
 Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
+  var name = 'a place';
+  if (params.geofences.isNotEmpty) {
+    try {
+      final database = AppDatabase();
+      name = await database.placeName(params.geofences.first.id) ?? name;
+      await database.close();
+    } catch (_) {
+      // If the lookup fails, we still show a generic notification.
+    }
+  }
+  final verb = params.event == GeofenceEvent.enter ? 'Arrived at' : 'Left';
+
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(
     const InitializationSettings(
@@ -22,7 +35,7 @@ Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
       priority: Priority.high,
     ),
   );
-  await plugin.show(1, 'Cuedo', 'Geofence ${params.event.name}', details);
+  await plugin.show(1, 'Cuedo', '$verb $name', details);
 }
 
 final FlutterLocalNotificationsPlugin notificationsPlugin =
