@@ -23,6 +23,7 @@ class _PermissionScreenState extends State<PermissionScreen>
     with WidgetsBindingObserver {
   PermissionStatus? _status;
   PermissionStatus? _bgStatus;
+  PermissionStatus? _notifStatus;
 
   @override
   void initState() {
@@ -47,10 +48,12 @@ class _PermissionScreenState extends State<PermissionScreen>
   Future<void> _checkStatus() async {
     final status = await Permission.location.status;
     final bgStatus = await Permission.locationAlways.status;
+    final notifStatus = await Permission.notification.status;
     if (!mounted) return;
     setState(() {
       _status = status;
       _bgStatus = bgStatus;
+      _notifStatus = notifStatus;
     });
   }
 
@@ -74,6 +77,18 @@ class _PermissionScreenState extends State<PermissionScreen>
     });
   }
 
+  Future<void> _askNotifications() async {
+    if (_notifStatus == PermissionStatus.permanentlyDenied) {
+      await openAppSettings();
+      return;
+    }
+    final result = await Permission.notification.request();
+    if (!mounted) return;
+    setState(() {
+      _notifStatus = result;
+    });
+  }
+
   String get _buttonText {
     if (_status == PermissionStatus.granted) return 'Location allowed';
     if (_status == PermissionStatus.permanentlyDenied) return 'Open settings';
@@ -84,6 +99,7 @@ class _PermissionScreenState extends State<PermissionScreen>
   Widget build(BuildContext context) {
     final foregroundGranted = _status == PermissionStatus.granted;
     final backgroundGranted = _bgStatus == PermissionStatus.granted;
+    final notifGranted = _notifStatus == PermissionStatus.granted;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Cuedo')),
@@ -108,6 +124,15 @@ class _PermissionScreenState extends State<PermissionScreen>
                 backgroundGranted
                     ? 'All the time allowed'
                     : 'Allow all the time',
+              ),
+            ),
+            const SizedBox(height: 32),
+            Text('Notifications: ${_notifStatus ?? 'checking...'}'),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: notifGranted ? null : _askNotifications,
+              child: Text(
+                notifGranted ? 'Notifications allowed' : 'Allow notifications',
               ),
             ),
           ],
