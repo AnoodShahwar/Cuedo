@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:geolocator/geolocator.dart';
 
 final FlutterLocalNotificationsPlugin notificationsPlugin =
     FlutterLocalNotificationsPlugin();
@@ -35,6 +36,7 @@ class _PermissionScreenState extends State<PermissionScreen>
   PermissionStatus? _status;
   PermissionStatus? _bgStatus;
   PermissionStatus? _notifStatus;
+  String _locationText = 'Not fetched yet';
 
   @override
   void initState() {
@@ -113,6 +115,27 @@ class _PermissionScreenState extends State<PermissionScreen>
     await notificationsPlugin.show(0, 'Cuedo', 'You arrived at Uni', details);
   }
 
+  Future<void> _getLocation() async {
+    final enabled = await Geolocator.isLocationServiceEnabled();
+    if (!enabled) {
+      setState(() {
+        _locationText = 'Turn on your phone\'s location (GPS) first';
+      });
+      return;
+    }
+    setState(() {
+      _locationText = 'Getting location...';
+    });
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+    );
+    if (!mounted) return;
+    setState(() {
+      _locationText =
+          '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
+    });
+  }
+
   String get _buttonText {
     if (_status == PermissionStatus.granted) return 'Location allowed';
     if (_status == PermissionStatus.permanentlyDenied) return 'Open settings';
@@ -163,6 +186,13 @@ class _PermissionScreenState extends State<PermissionScreen>
             ElevatedButton(
               onPressed: notifGranted ? _sendTestNotification : null,
               child: const Text('Send test notification'),
+            ),
+            const SizedBox(height: 32),
+            Text(_locationText),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: foregroundGranted ? _getLocation : null,
+              child: const Text('Get my location'),
             ),
           ],
         ),
