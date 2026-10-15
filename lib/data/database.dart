@@ -21,4 +21,13 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   int get schemaVersion => 1;
+  Stream<List<PlaceRow>> watchPlaces() => select(places).watch();
+
+  Future<void> savePlace(PlacesCompanion entry) =>
+      into(places).insertOnConflictUpdate(entry);
+
+  Future<void> deletePlace(String id) =>
+      (delete(places)..where((t) => t.id.equals(id))).go();
 }
+
+final db = AppDatabase();

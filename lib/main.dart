@@ -3,6 +3,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:native_geofence/native_geofence.dart';
+import 'screens/places_screen.dart';
 
 @pragma('vm:entry-point')
 Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
@@ -59,6 +60,7 @@ class _PermissionScreenState extends State<PermissionScreen>
   PermissionStatus? _bgStatus;
   PermissionStatus? _notifStatus;
   String _locationText = 'Not fetched yet';
+  bool _gettingLocation = false;
 
   @override
   void initState() {
@@ -146,16 +148,27 @@ class _PermissionScreenState extends State<PermissionScreen>
       return;
     }
     setState(() {
+      _gettingLocation = true;
       _locationText = 'Getting location...';
     });
-    final position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-    );
-    if (!mounted) return;
-    setState(() {
-      _locationText =
-          '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
-    });
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _locationText =
+            '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _gettingLocation = false;
+        });
+      }
+    }
   }
 
   String _geofenceText = 'No geofence yet';
@@ -220,65 +233,79 @@ class _PermissionScreenState extends State<PermissionScreen>
 
     return Scaffold(
       appBar: AppBar(title: const Text('Cuedo')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('While using the app: ${_status ?? 'checking...'}'),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: foregroundGranted ? null : _askLocation,
-              child: Text(_buttonText),
-            ),
-            const SizedBox(height: 32),
-            Text('All the time: ${_bgStatus ?? 'checking...'}'),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: (foregroundGranted && !backgroundGranted)
-                  ? _askBackground
-                  : null,
-              child: Text(
-                backgroundGranted
-                    ? 'All the time allowed'
-                    : 'Allow all the time',
+      body: SingleChildScrollView(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('While using the app: ${_status ?? 'checking...'}'),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: foregroundGranted ? null : _askLocation,
+                child: Text(_buttonText),
               ),
-            ),
-            const SizedBox(height: 32),
-            Text('Notifications: ${_notifStatus ?? 'checking...'}'),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: notifGranted ? null : _askNotifications,
-              child: Text(
-                notifGranted ? 'Notifications allowed' : 'Allow notifications',
+              const SizedBox(height: 32),
+              Text('All the time: ${_bgStatus ?? 'checking...'}'),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: (foregroundGranted && !backgroundGranted)
+                    ? _askBackground
+                    : null,
+                child: Text(
+                  backgroundGranted
+                      ? 'All the time allowed'
+                      : 'Allow all the time',
+                ),
               ),
-            ),
-            const SizedBox(height: 32),
-            ElevatedButton(
-              onPressed: notifGranted ? _sendTestNotification : null,
-              child: const Text('Send test notification'),
-            ),
-            const SizedBox(height: 32),
-            Text(_locationText),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: foregroundGranted ? _getLocation : null,
-              child: const Text('Get my location'),
-            ),
-            const SizedBox(height: 32),
-            Text(_geofenceText),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: (foregroundGranted && backgroundGranted)
-                  ? _saveSpot
-                  : null,
-              child: const Text('Save this spot as a geofence'),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _removeSpot,
-              child: const Text('Remove geofence'),
-            ),
-          ],
+              const SizedBox(height: 32),
+              Text('Notifications: ${_notifStatus ?? 'checking...'}'),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: notifGranted ? null : _askNotifications,
+                child: Text(
+                  notifGranted
+                      ? 'Notifications allowed'
+                      : 'Allow notifications',
+                ),
+              ),
+              const SizedBox(height: 32),
+              ElevatedButton(
+                onPressed: notifGranted ? _sendTestNotification : null,
+                child: const Text('Send test notification'),
+              ),
+              const SizedBox(height: 32),
+              Text(_locationText),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: (foregroundGranted && !_gettingLocation)
+                    ? _getLocation
+                    : null,
+                child: const Text('Get my location'),
+              ),
+              const SizedBox(height: 32),
+              Text(_geofenceText),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: (foregroundGranted && backgroundGranted)
+                    ? _saveSpot
+                    : null,
+                child: const Text('Save this spot as a geofence'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _removeSpot,
+                child: const Text('Remove geofence'),
+              ),
+              const SizedBox(height: 32),
+              ElevatedButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PlacesScreen()),
+                ),
+                child: const Text('My places'),
+              ),
+            ],
+          ),
         ),
       ),
     );
