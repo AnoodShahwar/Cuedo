@@ -2,6 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:native_geofence/native_geofence.dart';
+
+@pragma('vm:entry-point')
+Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
+  final plugin = FlutterLocalNotificationsPlugin();
+  await plugin.initialize(
+    const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    ),
+  );
+  const details = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'arrivals',
+      'Arrivals',
+      channelDescription: 'Arrival and reminder alerts',
+      importance: Importance.max,
+      priority: Priority.high,
+    ),
+  );
+  await plugin.show(1, 'Cuedo', 'Geofence ${params.event.name}', details);
+}
 
 final FlutterLocalNotificationsPlugin notificationsPlugin =
     FlutterLocalNotificationsPlugin();
@@ -12,6 +33,7 @@ Future<void> main() async {
     android: AndroidInitializationSettings('@mipmap/ic_launcher'),
   );
   await notificationsPlugin.initialize(settings);
+  await NativeGeofenceManager.instance.initialize();
   runApp(const CuedoApp());
 }
 
@@ -136,6 +158,54 @@ class _PermissionScreenState extends State<PermissionScreen>
     });
   }
 
+  String _geofenceText = 'No geofence yet';
+
+  Future<void> _saveSpot() async {
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      final zone = Geofence(
+        id: 'test-place',
+        location: Location(
+          latitude: position.latitude,
+          longitude: position.longitude,
+        ),
+        radiusMeters: 150,
+        triggers: {GeofenceEvent.enter, GeofenceEvent.exit},
+        iosSettings: IosGeofenceSettings(initialTrigger: false),
+        androidSettings: AndroidGeofenceSettings(
+          initialTriggers: {GeofenceEvent.enter},
+          expiration: const Duration(days: 7),
+          notificationResponsiveness: const Duration(seconds: 30),
+        ),
+      );
+      await NativeGeofenceManager.instance.createGeofence(
+        zone,
+        geofenceTriggered,
+      );
+      if (!mounted) return;
+      setState(() {
+        _geofenceText = 'Geofence saved here (150 m)';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _geofenceText = 'Failed: $e';
+      });
+    }
+  }
+
+  Future<void> _removeSpot() async {
+    await NativeGeofenceManager.instance.removeGeofenceById('test-place');
+    if (!mounted) return;
+    setState(() {
+      _geofenceText = 'Geofence removed';
+    });
+  }
+
   String get _buttonText {
     if (_status == PermissionStatus.granted) return 'Location allowed';
     if (_status == PermissionStatus.permanentlyDenied) return 'Open settings';
@@ -193,6 +263,20 @@ class _PermissionScreenState extends State<PermissionScreen>
             ElevatedButton(
               onPressed: foregroundGranted ? _getLocation : null,
               child: const Text('Get my location'),
+            ),
+            const SizedBox(height: 32),
+            Text(_geofenceText),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: (foregroundGranted && backgroundGranted)
+                  ? _saveSpot
+                  : null,
+              child: const Text('Save this spot as a geofence'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _removeSpot,
+              child: const Text('Remove geofence'),
             ),
           ],
         ),
