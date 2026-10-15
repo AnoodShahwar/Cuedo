@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-
 import '../data/database.dart';
+import 'package:native_geofence/native_geofence.dart';
+import '../main.dart' show geofenceTriggered;
 
 class PlacesScreen extends StatelessWidget {
   const PlacesScreen({super.key});
@@ -30,14 +31,38 @@ class PlacesScreen extends StatelessWidget {
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
     );
+    final id = DateTime.now().millisecondsSinceEpoch.toString();
     await db.savePlace(
       PlacesCompanion.insert(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        id: id,
         name: name,
         latitude: position.latitude,
         longitude: position.longitude,
       ),
     );
+    await NativeGeofenceManager.instance.createGeofence(
+      Geofence(
+        id: id,
+        location: Location(
+          latitude: position.latitude,
+          longitude: position.longitude,
+        ),
+        radiusMeters: 150,
+        triggers: {GeofenceEvent.enter, GeofenceEvent.exit},
+        iosSettings: IosGeofenceSettings(initialTrigger: false),
+        androidSettings: AndroidGeofenceSettings(
+          initialTriggers: {GeofenceEvent.enter},
+          expiration: const Duration(days: 7),
+          notificationResponsiveness: const Duration(seconds: 30),
+        ),
+      ),
+      geofenceTriggered,
+    );
+  }
+
+  Future<void> _deletePlace(String id) async {
+    await NativeGeofenceManager.instance.removeGeofenceById(id);
+    await db.deletePlace(id);
   }
 
   @override
@@ -61,7 +86,7 @@ class PlacesScreen extends StatelessWidget {
                   ),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete),
-                    onPressed: () => db.deletePlace(p.id),
+                    onPressed: () => _deletePlace(p.id),
                   ),
                 ),
             ],
