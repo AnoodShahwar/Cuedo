@@ -1,7 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-void main() => runApp(const CuedoApp());
+final FlutterLocalNotificationsPlugin notificationsPlugin =
+    FlutterLocalNotificationsPlugin();
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const settings = InitializationSettings(
+    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+  );
+  await notificationsPlugin.initialize(settings);
+  runApp(const CuedoApp());
+}
 
 class CuedoApp extends StatelessWidget {
   const CuedoApp({super.key});
@@ -89,6 +100,19 @@ class _PermissionScreenState extends State<PermissionScreen>
     });
   }
 
+  Future<void> _sendTestNotification() async {
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'arrivals',
+        'Arrivals',
+        channelDescription: 'Arrival and reminder alerts',
+        importance: Importance.max,
+        priority: Priority.high,
+      ),
+    );
+    await notificationsPlugin.show(0, 'Cuedo', 'You arrived at Uni', details);
+  }
+
   String get _buttonText {
     if (_status == PermissionStatus.granted) return 'Location allowed';
     if (_status == PermissionStatus.permanentlyDenied) return 'Open settings';
@@ -134,6 +158,11 @@ class _PermissionScreenState extends State<PermissionScreen>
               child: Text(
                 notifGranted ? 'Notifications allowed' : 'Allow notifications',
               ),
+            ),
+            const SizedBox(height: 32),
+            ElevatedButton(
+              onPressed: notifGranted ? _sendTestNotification : null,
+              child: const Text('Send test notification'),
             ),
           ],
         ),
