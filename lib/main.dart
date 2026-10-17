@@ -5,9 +5,26 @@ import 'package:geolocator/geolocator.dart';
 import 'package:native_geofence/native_geofence.dart';
 import 'screens/places_screen.dart';
 import 'data/database.dart';
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'theme.dart';
+
+Future<void> _log(String line) async {
+  try {
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File('${dir.path}/geofence_log.txt');
+    await file.writeAsString(
+      '${DateTime.now()} $line\n',
+      mode: FileMode.append,
+    );
+  } catch (_) {}
+}
 
 @pragma('vm:entry-point')
 Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
+  await _log(
+    '${params.event.name} ${params.geofences.map((g) => g.id).join(",")}',
+  );
   var name = 'a place';
   if (params.geofences.isNotEmpty) {
     try {
@@ -56,7 +73,7 @@ class CuedoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(home: PermissionScreen());
+    return MaterialApp(theme: buildTheme(), home: const PermissionScreen());
   }
 }
 
@@ -232,6 +249,26 @@ class _PermissionScreenState extends State<PermissionScreen>
     });
   }
 
+  Future<void> _showLog() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File('${dir.path}/geofence_log.txt');
+    final text = await file.exists()
+        ? await file.readAsString()
+        : 'Log is empty';
+    if (!mounted) return;
+    setState(() {
+      _geofenceText = text;
+    });
+  }
+
+  Future<void> _showActive() async {
+    final list = await NativeGeofenceManager.instance.getRegisteredGeofences();
+    if (!mounted) return;
+    setState(() {
+      _geofenceText = 'Active geofences: ${list.length}';
+    });
+  }
+
   String get _buttonText {
     if (_status == PermissionStatus.granted) return 'Location allowed';
     if (_status == PermissionStatus.permanentlyDenied) return 'Open settings';
@@ -308,6 +345,14 @@ class _PermissionScreenState extends State<PermissionScreen>
               TextButton(
                 onPressed: _removeSpot,
                 child: const Text('Remove geofence'),
+              ),
+              TextButton(
+                onPressed: _showActive,
+                child: const Text('Show active geofences'),
+              ),
+              TextButton(
+                onPressed: _showLog,
+                child: const Text('Show geofence log'),
               ),
               const SizedBox(height: 32),
               ElevatedButton(

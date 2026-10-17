@@ -47,7 +47,7 @@ class PlacesScreen extends StatelessWidget {
           latitude: position.latitude,
           longitude: position.longitude,
         ),
-        radiusMeters: 150,
+        radiusMeters: 100,
         triggers: {GeofenceEvent.enter, GeofenceEvent.exit},
         iosSettings: IosGeofenceSettings(initialTrigger: false),
         androidSettings: AndroidGeofenceSettings(
