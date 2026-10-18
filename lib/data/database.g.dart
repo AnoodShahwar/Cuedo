@@ -60,6 +60,36 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(150),
   );
+  static const VerificationMeta _onArriveMeta = const VerificationMeta(
+    'onArrive',
+  );
+  @override
+  late final GeneratedColumn<bool> onArrive = GeneratedColumn<bool>(
+    'on_arrive',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("on_arrive" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _onLeaveMeta = const VerificationMeta(
+    'onLeave',
+  );
+  @override
+  late final GeneratedColumn<bool> onLeave = GeneratedColumn<bool>(
+    'on_leave',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("on_leave" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -67,6 +97,8 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
     latitude,
     longitude,
     radiusMeters,
+    onArrive,
+    onLeave,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -118,6 +150,18 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
         ),
       );
     }
+    if (data.containsKey('on_arrive')) {
+      context.handle(
+        _onArriveMeta,
+        onArrive.isAcceptableOrUnknown(data['on_arrive']!, _onArriveMeta),
+      );
+    }
+    if (data.containsKey('on_leave')) {
+      context.handle(
+        _onLeaveMeta,
+        onLeave.isAcceptableOrUnknown(data['on_leave']!, _onLeaveMeta),
+      );
+    }
     return context;
   }
 
@@ -147,6 +191,14 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
         DriftSqlType.double,
         data['${effectivePrefix}radius_meters'],
       )!,
+      onArrive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}on_arrive'],
+      )!,
+      onLeave: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}on_leave'],
+      )!,
     );
   }
 
@@ -162,12 +214,16 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
   final double latitude;
   final double longitude;
   final double radiusMeters;
+  final bool onArrive;
+  final bool onLeave;
   const PlaceRow({
     required this.id,
     required this.name,
     required this.latitude,
     required this.longitude,
     required this.radiusMeters,
+    required this.onArrive,
+    required this.onLeave,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -177,6 +233,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
     map['latitude'] = Variable<double>(latitude);
     map['longitude'] = Variable<double>(longitude);
     map['radius_meters'] = Variable<double>(radiusMeters);
+    map['on_arrive'] = Variable<bool>(onArrive);
+    map['on_leave'] = Variable<bool>(onLeave);
     return map;
   }
 
@@ -187,6 +245,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
       latitude: Value(latitude),
       longitude: Value(longitude),
       radiusMeters: Value(radiusMeters),
+      onArrive: Value(onArrive),
+      onLeave: Value(onLeave),
     );
   }
 
@@ -201,6 +261,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
       latitude: serializer.fromJson<double>(json['latitude']),
       longitude: serializer.fromJson<double>(json['longitude']),
       radiusMeters: serializer.fromJson<double>(json['radiusMeters']),
+      onArrive: serializer.fromJson<bool>(json['onArrive']),
+      onLeave: serializer.fromJson<bool>(json['onLeave']),
     );
   }
   @override
@@ -212,6 +274,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
       'latitude': serializer.toJson<double>(latitude),
       'longitude': serializer.toJson<double>(longitude),
       'radiusMeters': serializer.toJson<double>(radiusMeters),
+      'onArrive': serializer.toJson<bool>(onArrive),
+      'onLeave': serializer.toJson<bool>(onLeave),
     };
   }
 
@@ -221,12 +285,16 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
     double? latitude,
     double? longitude,
     double? radiusMeters,
+    bool? onArrive,
+    bool? onLeave,
   }) => PlaceRow(
     id: id ?? this.id,
     name: name ?? this.name,
     latitude: latitude ?? this.latitude,
     longitude: longitude ?? this.longitude,
     radiusMeters: radiusMeters ?? this.radiusMeters,
+    onArrive: onArrive ?? this.onArrive,
+    onLeave: onLeave ?? this.onLeave,
   );
   PlaceRow copyWithCompanion(PlacesCompanion data) {
     return PlaceRow(
@@ -237,6 +305,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
       radiusMeters: data.radiusMeters.present
           ? data.radiusMeters.value
           : this.radiusMeters,
+      onArrive: data.onArrive.present ? data.onArrive.value : this.onArrive,
+      onLeave: data.onLeave.present ? data.onLeave.value : this.onLeave,
     );
   }
 
@@ -247,13 +317,23 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
           ..write('name: $name, ')
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
-          ..write('radiusMeters: $radiusMeters')
+          ..write('radiusMeters: $radiusMeters, ')
+          ..write('onArrive: $onArrive, ')
+          ..write('onLeave: $onLeave')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, latitude, longitude, radiusMeters);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    latitude,
+    longitude,
+    radiusMeters,
+    onArrive,
+    onLeave,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -262,7 +342,9 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
           other.name == this.name &&
           other.latitude == this.latitude &&
           other.longitude == this.longitude &&
-          other.radiusMeters == this.radiusMeters);
+          other.radiusMeters == this.radiusMeters &&
+          other.onArrive == this.onArrive &&
+          other.onLeave == this.onLeave);
 }
 
 class PlacesCompanion extends UpdateCompanion<PlaceRow> {
@@ -271,6 +353,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
   final Value<double> latitude;
   final Value<double> longitude;
   final Value<double> radiusMeters;
+  final Value<bool> onArrive;
+  final Value<bool> onLeave;
   final Value<int> rowid;
   const PlacesCompanion({
     this.id = const Value.absent(),
@@ -278,6 +362,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
     this.radiusMeters = const Value.absent(),
+    this.onArrive = const Value.absent(),
+    this.onLeave = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PlacesCompanion.insert({
@@ -286,6 +372,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     required double latitude,
     required double longitude,
     this.radiusMeters = const Value.absent(),
+    this.onArrive = const Value.absent(),
+    this.onLeave = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -297,6 +385,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     Expression<double>? latitude,
     Expression<double>? longitude,
     Expression<double>? radiusMeters,
+    Expression<bool>? onArrive,
+    Expression<bool>? onLeave,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -305,6 +395,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
       if (radiusMeters != null) 'radius_meters': radiusMeters,
+      if (onArrive != null) 'on_arrive': onArrive,
+      if (onLeave != null) 'on_leave': onLeave,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -315,6 +407,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     Value<double>? latitude,
     Value<double>? longitude,
     Value<double>? radiusMeters,
+    Value<bool>? onArrive,
+    Value<bool>? onLeave,
     Value<int>? rowid,
   }) {
     return PlacesCompanion(
@@ -323,6 +417,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       radiusMeters: radiusMeters ?? this.radiusMeters,
+      onArrive: onArrive ?? this.onArrive,
+      onLeave: onLeave ?? this.onLeave,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -345,6 +441,12 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     if (radiusMeters.present) {
       map['radius_meters'] = Variable<double>(radiusMeters.value);
     }
+    if (onArrive.present) {
+      map['on_arrive'] = Variable<bool>(onArrive.value);
+    }
+    if (onLeave.present) {
+      map['on_leave'] = Variable<bool>(onLeave.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -359,6 +461,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
           ..write('radiusMeters: $radiusMeters, ')
+          ..write('onArrive: $onArrive, ')
+          ..write('onLeave: $onLeave, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -383,6 +487,8 @@ typedef $$PlacesTableCreateCompanionBuilder =
       required double latitude,
       required double longitude,
       Value<double> radiusMeters,
+      Value<bool> onArrive,
+      Value<bool> onLeave,
       Value<int> rowid,
     });
 typedef $$PlacesTableUpdateCompanionBuilder =
@@ -392,6 +498,8 @@ typedef $$PlacesTableUpdateCompanionBuilder =
       Value<double> latitude,
       Value<double> longitude,
       Value<double> radiusMeters,
+      Value<bool> onArrive,
+      Value<bool> onLeave,
       Value<int> rowid,
     });
 
@@ -426,6 +534,16 @@ class $$PlacesTableFilterComposer
 
   ColumnFilters<double> get radiusMeters => $composableBuilder(
     column: $table.radiusMeters,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get onArrive => $composableBuilder(
+    column: $table.onArrive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get onLeave => $composableBuilder(
+    column: $table.onLeave,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -463,6 +581,16 @@ class $$PlacesTableOrderingComposer
     column: $table.radiusMeters,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get onArrive => $composableBuilder(
+    column: $table.onArrive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get onLeave => $composableBuilder(
+    column: $table.onLeave,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PlacesTableAnnotationComposer
@@ -490,6 +618,12 @@ class $$PlacesTableAnnotationComposer
     column: $table.radiusMeters,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get onArrive =>
+      $composableBuilder(column: $table.onArrive, builder: (column) => column);
+
+  GeneratedColumn<bool> get onLeave =>
+      $composableBuilder(column: $table.onLeave, builder: (column) => column);
 }
 
 class $$PlacesTableTableManager
@@ -525,6 +659,8 @@ class $$PlacesTableTableManager
                 Value<double> latitude = const Value.absent(),
                 Value<double> longitude = const Value.absent(),
                 Value<double> radiusMeters = const Value.absent(),
+                Value<bool> onArrive = const Value.absent(),
+                Value<bool> onLeave = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlacesCompanion(
                 id: id,
@@ -532,6 +668,8 @@ class $$PlacesTableTableManager
                 latitude: latitude,
                 longitude: longitude,
                 radiusMeters: radiusMeters,
+                onArrive: onArrive,
+                onLeave: onLeave,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -541,6 +679,8 @@ class $$PlacesTableTableManager
                 required double latitude,
                 required double longitude,
                 Value<double> radiusMeters = const Value.absent(),
+                Value<bool> onArrive = const Value.absent(),
+                Value<bool> onLeave = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlacesCompanion.insert(
                 id: id,
@@ -548,6 +688,8 @@ class $$PlacesTableTableManager
                 latitude: latitude,
                 longitude: longitude,
                 radiusMeters: radiusMeters,
+                onArrive: onArrive,
+                onLeave: onLeave,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

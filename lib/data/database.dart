@@ -10,6 +10,8 @@ class Places extends Table {
   RealColumn get latitude => real()();
   RealColumn get longitude => real()();
   RealColumn get radiusMeters => real().withDefault(const Constant(150))();
+  BoolColumn get onArrive => boolean().withDefault(const Constant(true))();
+  BoolColumn get onLeave => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -20,7 +22,17 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'cuedo'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(places, places.onArrive);
+        await m.addColumn(places, places.onLeave);
+      }
+    },
+  );
 
   Stream<List<PlaceRow>> watchPlaces() => select(places).watch();
 
@@ -30,7 +42,6 @@ class AppDatabase extends _$AppDatabase {
   Future<void> deletePlace(String id) =>
       (delete(places)..where((t) => t.id.equals(id))).go();
 
-  // NEW: add this method
   Future<String?> placeName(String id) async {
     final row = await (select(
       places,
