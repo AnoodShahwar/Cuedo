@@ -228,9 +228,13 @@ class _PlaceCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
-                      'Arrive and leave',
-                      style: TextStyle(color: Color(0xFF4B635F)),
+                    Text(
+                      place.onArrive && place.onLeave
+                          ? 'Arrive and leave'
+                          : place.onArrive
+                          ? 'Arrive only'
+                          : 'Leave only',
+                      style: const TextStyle(color: Color(0xFF4B635F)),
                     ),
                   ],
                 ),

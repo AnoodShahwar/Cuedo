@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
-
 import '../theme.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:geolocator/geolocator.dart';
+import 'package:native_geofence/native_geofence.dart';
+
+import '../data/database.dart';
+import '../main.dart' show geofenceTriggered;
 
 class AddPlaceScreen extends StatefulWidget {
   const AddPlaceScreen({super.key});
@@ -13,11 +18,73 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   double _radius = 100;
   bool _onArrive = true;
   bool _onLeave = false;
+  final _nameController = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
 
   static const _label = TextStyle(
     fontWeight: FontWeight.w700,
     color: Color(0xFF4B635F),
   );
+
+  Future<void> _save() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty || (!_onArrive && !_onLeave)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a name and pick arrive or leave')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      final id = DateTime.now().millisecondsSinceEpoch.toString();
+      await db.savePlace(
+        PlacesCompanion.insert(
+          id: id,
+          name: name,
+          latitude: position.latitude,
+          longitude: position.longitude,
+          radiusMeters: Value(_radius),
+          onArrive: Value(_onArrive),
+          onLeave: Value(_onLeave),
+        ),
+      );
+      await NativeGeofenceManager.instance.createGeofence(
+        Geofence(
+          id: id,
+          location: Location(
+            latitude: position.latitude,
+            longitude: position.longitude,
+          ),
+          radiusMeters: _radius,
+          triggers: {
+            if (_onArrive) GeofenceEvent.enter,
+            if (_onLeave) GeofenceEvent.exit,
+          },
+          iosSettings: IosGeofenceSettings(initialTrigger: false),
+          androidSettings: AndroidGeofenceSettings(
+            initialTriggers: {if (_onArrive) GeofenceEvent.enter},
+            expiration: const Duration(days: 7),
+            notificationResponsiveness: const Duration(seconds: 30),
+          ),
+        ),
+        geofenceTriggered,
+      );
+      if (mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +152,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
             const Text('Name', style: _label),
             const SizedBox(height: 8),
             TextField(
+              controller: _nameController,
               decoration: InputDecoration(
                 hintText: 'Supermarket',
                 filled: true,
@@ -139,8 +207,8 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Save place'),
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving...' : 'Save place'),
               ),
             ),
           ],
