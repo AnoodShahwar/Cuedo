@@ -3,9 +3,10 @@ import '../theme.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:geolocator/geolocator.dart';
 import 'package:native_geofence/native_geofence.dart';
-
 import '../data/database.dart';
 import '../main.dart' show geofenceTriggered;
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 class AddPlaceScreen extends StatefulWidget {
   const AddPlaceScreen({super.key});
@@ -20,10 +21,39 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   bool _onLeave = false;
   final _nameController = TextEditingController();
   bool _saving = false;
+  final _mapController = MapController();
+  LatLng _center = const LatLng(24.8607, 67.0011); // Karachi, until we find you
+
+  @override
+  void initState() {
+    super.initState();
+    _goToMe(quiet: true);
+  }
+
+  Future<void> _goToMe({bool quiet = false}) async {
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      if (!mounted) return;
+      final here = LatLng(pos.latitude, pos.longitude);
+      _mapController.move(here, 17);
+      setState(() => _center = here);
+    } catch (_) {
+      if (!quiet && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not get your location')),
+        );
+      }
+    }
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -42,11 +72,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
     }
     setState(() => _saving = true);
     try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
+      final position = _center;
       final id = DateTime.now().millisecondsSinceEpoch.toString();
       await db.savePlace(
         PlacesCompanion.insert(
@@ -96,56 +122,49 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Placeholder for the map
-            Container(
-              height: 220,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE6EEEB),
+            SizedBox(
+              height: 320,
+              child: ClipRRect(
                 borderRadius: BorderRadius.circular(24),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 150,
-                    height: 150,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: cuedoTeal.withValues(alpha: 0.18),
-                      border: Border.all(color: cuedoTeal, width: 3),
+                child: Stack(
+                  children: [
+                    FlutterMap(
+                      mapController: _mapController,
+                      options: MapOptions(
+                        initialCenter: _center,
+                        initialZoom: 16,
+                        onPositionChanged: (camera, hasGesture) {
+                          setState(() => _center = camera.center);
+                        },
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.example.cuedo',
+                        ),
+                        CircleLayer(
+                          circles: [
+                            CircleMarker(
+                              point: _center,
+                              radius: _radius,
+                              useRadiusInMeter: true,
+                              color: cuedoTeal.withValues(alpha: 0.18),
+                              borderColor: cuedoTeal,
+                              borderStrokeWidth: 3,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ),
-                  const Icon(Icons.place, size: 44, color: cuedoTeal),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    right: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(
-                            Icons.search,
-                            size: 20,
-                            color: Color(0xFF4B635F),
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Search an address',
-                            style: TextStyle(color: Color(0xFF4B635F)),
-                          ),
-                        ],
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 44),
+                        child: Icon(Icons.place, size: 44, color: cuedoTeal),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 24),
@@ -199,7 +218,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton(
-                onPressed: () {},
+                onPressed: _goToMe,
                 child: const Text('Use my current location'),
               ),
             ),
