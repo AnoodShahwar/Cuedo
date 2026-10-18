@@ -73,7 +73,7 @@ class CuedoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(theme: buildTheme(), home: const PermissionScreen());
+    return MaterialApp(theme: buildTheme(), home: const PlacesScreen());
   }
 }
 
