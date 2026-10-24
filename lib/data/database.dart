@@ -17,12 +17,21 @@ class Places extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Places])
+@DataClassName('ReminderRow')
+class Reminders extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get placeId => text()();
+  TextColumn get body => text()();
+  BoolColumn get isNote => boolean().withDefault(const Constant(false))();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+}
+
+@DriftDatabase(tables: [Places, Reminders])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'cuedo'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -31,16 +40,22 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(places, places.onArrive);
         await m.addColumn(places, places.onLeave);
       }
+      if (from < 3) {
+        await m.createTable(reminders);
+      }
     },
   );
 
+  // Places
   Stream<List<PlaceRow>> watchPlaces() => select(places).watch();
 
   Future<void> savePlace(PlacesCompanion entry) =>
       into(places).insertOnConflictUpdate(entry);
 
-  Future<void> deletePlace(String id) =>
-      (delete(places)..where((t) => t.id.equals(id))).go();
+  Future<void> deletePlace(String id) async {
+    await (delete(reminders)..where((t) => t.placeId.equals(id))).go();
+    await (delete(places)..where((t) => t.id.equals(id))).go();
+  }
 
   Future<String?> placeName(String id) async {
     final row = await (select(
@@ -48,6 +63,45 @@ class AppDatabase extends _$AppDatabase {
     )..where((t) => t.id.equals(id))).getSingleOrNull();
     return row?.name;
   }
+
+  Future<List<PlaceRow>> allPlaces() => select(places).get();
+
+  // Reminders
+  Stream<List<ReminderRow>> watchReminders(String placeId) =>
+      (select(reminders)
+            ..where((t) => t.placeId.equals(placeId))
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .watch();
+
+  Future<void> addReminder(
+    String placeId,
+    String body, {
+    bool isNote = false,
+  }) => into(reminders).insert(
+    RemindersCompanion.insert(
+      placeId: placeId,
+      body: body,
+      isNote: Value(isNote),
+    ),
+  );
+
+  Future<void> setDone(int id, bool done) =>
+      (update(reminders)..where((t) => t.id.equals(id))).write(
+        RemindersCompanion(done: Value(done)),
+      );
+
+  Future<void> deleteReminder(int id) =>
+      (delete(reminders)..where((t) => t.id.equals(id))).go();
+
+  Future<void> clearDone(String placeId) => (delete(
+    reminders,
+  )..where((t) => t.placeId.equals(placeId) & t.done.equals(true))).go();
+
+  Future<List<ReminderRow>> remindersFor(String placeId) =>
+      (select(reminders)
+            ..where((t) => t.placeId.equals(placeId))
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .get();
 }
 
 final db = AppDatabase();

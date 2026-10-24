@@ -196,11 +196,12 @@ class _PlaceCard extends StatelessWidget {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => PlaceDetailScreen(name: place.name),
+            builder: (_) =>
+                PlaceDetailScreen(placeId: place.id, name: place.name),
           ),
         ),
         borderRadius: BorderRadius.circular(20),
-        onLongPress: onDelete,
+
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(

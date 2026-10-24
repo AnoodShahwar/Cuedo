@@ -8,6 +8,7 @@ import 'data/database.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'theme.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 Future<void> _log(String line) async {
   try {
@@ -18,6 +19,63 @@ Future<void> _log(String line) async {
       mode: FileMode.append,
     );
   } catch (_) {}
+}
+
+@pragma('vm:entry-point')
+void startCallback() {
+  FlutterForegroundTask.setTaskHandler(WatchHandler());
+}
+
+class WatchHandler extends TaskHandler {
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    await _log('service started');
+  }
+
+  @override
+  void onRepeatEvent(DateTime timestamp) async {
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      await _log(
+        'pos ${pos.latitude.toStringAsFixed(4)},${pos.longitude.toStringAsFixed(4)} acc ${pos.accuracy.round()}m',
+      );
+    } catch (e) {
+      await _log('pos failed: $e');
+    }
+  }
+
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    await _log('service stopped');
+  }
+}
+
+Future<void> repairGeofences() async {
+  final places = await db.allPlaces();
+  final active = await NativeGeofenceManager.instance
+      .getRegisteredGeofenceIds();
+  for (final p in places) {
+    if (active.contains(p.id)) continue;
+    await NativeGeofenceManager.instance.createGeofence(
+      Geofence(
+        id: p.id,
+        location: Location(latitude: p.latitude, longitude: p.longitude),
+        radiusMeters: p.radiusMeters,
+        triggers: {
+          if (p.onArrive) GeofenceEvent.enter,
+          if (p.onLeave) GeofenceEvent.exit,
+        },
+        iosSettings: IosGeofenceSettings(initialTrigger: false),
+        androidSettings: AndroidGeofenceSettings(initialTriggers: const {}),
+      ),
+      geofenceTriggered,
+    );
+  }
 }
 
 @pragma('vm:entry-point')
@@ -60,11 +118,28 @@ final FlutterLocalNotificationsPlugin notificationsPlugin =
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterForegroundTask.initCommunicationPort();
+  FlutterForegroundTask.init(
+    androidNotificationOptions: AndroidNotificationOptions(
+      channelId: 'cuedo_watch',
+      channelName: 'Cuedo watching',
+      channelDescription: 'Shows while Cuedo watches your places',
+      channelImportance: NotificationChannelImportance.LOW,
+      priority: NotificationPriority.LOW,
+    ),
+    iosNotificationOptions: const IOSNotificationOptions(),
+    foregroundTaskOptions: ForegroundTaskOptions(
+      eventAction: ForegroundTaskEventAction.repeat(60000),
+      allowWakeLock: true,
+      allowWifiLock: false,
+    ),
+  );
   const settings = InitializationSettings(
     android: AndroidInitializationSettings('@mipmap/ic_launcher'),
   );
   await notificationsPlugin.initialize(settings);
   await NativeGeofenceManager.instance.initialize();
+  await repairGeofences();
   runApp(const CuedoApp());
 }
 
@@ -249,6 +324,20 @@ class _PermissionScreenState extends State<PermissionScreen>
     });
   }
 
+  Future<void> _startWatching() async {
+    await FlutterForegroundTask.startService(
+      serviceId: 256,
+      serviceTypes: [ForegroundServiceTypes.location],
+      notificationTitle: 'Cuedo is watching your places',
+      notificationText: 'Tap to open Cuedo',
+      callback: startCallback,
+    );
+  }
+
+  Future<void> _stopWatching() async {
+    await FlutterForegroundTask.stopService();
+  }
+
   Future<void> _showLog() async {
     final dir = await getApplicationDocumentsDirectory();
     final file = File('${dir.path}/geofence_log.txt');
@@ -353,6 +442,14 @@ class _PermissionScreenState extends State<PermissionScreen>
               TextButton(
                 onPressed: _showLog,
                 child: const Text('Show geofence log'),
+              ),
+              ElevatedButton(
+                onPressed: _startWatching,
+                child: const Text('Start watching'),
+              ),
+              TextButton(
+                onPressed: _stopWatching,
+                child: const Text('Stop watching'),
               ),
               const SizedBox(height: 32),
               ElevatedButton(

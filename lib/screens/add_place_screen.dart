@@ -100,7 +100,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
           iosSettings: IosGeofenceSettings(initialTrigger: false),
           androidSettings: AndroidGeofenceSettings(
             initialTriggers: {if (_onArrive) GeofenceEvent.enter},
-            expiration: const Duration(days: 7),
+
             notificationResponsiveness: const Duration(seconds: 30),
           ),
         ),

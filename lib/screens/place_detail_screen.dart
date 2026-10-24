@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
-
 import '../theme.dart';
+import 'package:native_geofence/native_geofence.dart';
+import '../data/database.dart';
 
 class PlaceDetailScreen extends StatefulWidget {
+  final String placeId;
   final String name;
-  const PlaceDetailScreen({super.key, required this.name});
+  const PlaceDetailScreen({
+    super.key,
+    required this.placeId,
+    required this.name,
+  });
 
   @override
   State<PlaceDetailScreen> createState() => _PlaceDetailScreenState();
@@ -15,6 +21,35 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
   final Map<String, bool> _items = {'Eggs': true, 'Milk': true, 'Bread': true};
 
   static const _muted = Color(0xFF4B635F);
+  Future<void> _confirmDelete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this place?'),
+        content: Text(
+          '${widget.name} and its reminders will be removed, and Cuedo will stop watching it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await NativeGeofenceManager.instance.removeGeofenceById(widget.placeId);
+    } catch (_) {
+      // The geofence may already have expired. Deleting the place still goes ahead.
+    }
+    await db.deletePlace(widget.placeId);
+    if (mounted) Navigator.pop(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +154,16 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                   style: TextStyle(color: Color(0xFFD6EEE9)),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 32),
+          OutlinedButton.icon(
+            onPressed: _confirmDelete,
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Delete place'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+              side: BorderSide(color: Theme.of(context).colorScheme.error),
             ),
           ),
         ],
