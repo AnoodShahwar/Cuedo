@@ -24,7 +24,16 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   final _nameController = TextEditingController();
   bool _saving = false;
   final _mapController = MapController();
+  final _sheetController = DraggableScrollableController();
   LatLng _center = const LatLng(24.8607, 67.0011); // Karachi, until we find you
+
+  static const _minExtent = 0.12;
+  static const _midExtent = 0.58;
+  static const _maxExtent = 0.86;
+  double _extent = _midExtent;
+
+  // 1.0 = full brightness, lower = darker. Tune this one number.
+  static const _mapBrightness = 0.8;
 
   static const _label = TextStyle(
     fontSize: 12,
@@ -43,6 +52,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   void dispose() {
     _nameController.dispose();
     _mapController.dispose();
+    _sheetController.dispose();
     super.dispose();
   }
 
@@ -64,6 +74,15 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
         );
       }
     }
+  }
+
+  void _animateSheet(double size) {
+    if (!_sheetController.isAttached) return;
+    _sheetController.animateTo(
+      size,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
   }
 
   Future<void> _save() async {
@@ -116,6 +135,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   }
 
   Widget _buildMap() {
+    const b = _mapBrightness;
     return Stack(
       children: [
         FlutterMap(
@@ -129,10 +149,10 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
           ),
           children: [
             ColorFiltered(
-              colorFilter: const ColorFilter.matrix(<double>[
-                0.117, 0.393, 0.040, 0, 0, //
-                0.117, 0.393, 0.040, 0, 0,
-                0.117, 0.393, 0.040, 0, 0,
+              colorFilter: ColorFilter.matrix(<double>[
+                0.2126 * b, 0.7152 * b, 0.0722 * b, 0, 0, //
+                0.2126 * b, 0.7152 * b, 0.0722 * b, 0, 0,
+                0.2126 * b, 0.7152 * b, 0.0722 * b, 0, 0,
                 0, 0, 0, 1, 0,
               ]),
               child: TileLayer(
@@ -164,87 +184,120 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
     );
   }
 
-  Widget _buildSheet() {
+  Widget _buildSheet(ScrollController scroll) {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
     return Container(
       decoration: const BoxDecoration(
         color: cuedoBar,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('NAME', style: _label),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _nameController,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'Supermarket'),
-              ),
-              const SizedBox(height: 18),
-              const Text('RADIUS', style: _label),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<double>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 100, label: Text('100 m')),
-                    ButtonSegment(value: 200, label: Text('200 m')),
-                    ButtonSegment(value: 500, label: Text('500 m')),
+      child: SingleChildScrollView(
+        controller: scroll,
+        padding: EdgeInsets.fromLTRB(24, 0, 24, 20 + bottomInset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () =>
+                  _animateSheet(_extent < 0.3 ? _midExtent : _minExtent),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF3A4357),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Center(
+                      child: Text(
+                        'Place details',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: cuedoInk,
+                        ),
+                      ),
+                    ),
                   ],
-                  selected: {_radius},
-                  onSelectionChanged: (s) => setState(() => _radius = s.first),
-                  style: SegmentedButton.styleFrom(
-                    backgroundColor: cuedoRaised,
-                    foregroundColor: cuedoMuted,
-                    selectedBackgroundColor: cuedoAccent,
-                    selectedForegroundColor: cuedoOnAccent,
-                    side: BorderSide.none,
-                  ),
                 ),
               ),
-              const SizedBox(height: 18),
-              const Text('ALERT ME WHEN I', style: _label),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Arrive',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                value: _onArrive,
-                onChanged: (v) => setState(() => _onArrive = v),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Leave',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                value: _onLeave,
-                onChanged: (v) => setState(() => _onLeave = v),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: _goToMe,
-                  child: const Text('Use my location'),
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: Text(_saving ? 'Saving...' : 'Save place'),
+            ),
+            const SizedBox(height: 8),
+            const Text('NAME', style: _label),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _nameController,
+              textCapitalization: TextCapitalization.sentences,
+              onTap: () => _animateSheet(_maxExtent),
+              decoration: const InputDecoration(hintText: 'Supermarket'),
+            ),
+            const SizedBox(height: 18),
+            const Text('RADIUS', style: _label),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<double>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 100, label: Text('100 m')),
+                  ButtonSegment(value: 200, label: Text('200 m')),
+                  ButtonSegment(value: 500, label: Text('500 m')),
+                ],
+                selected: {_radius},
+                onSelectionChanged: (s) => setState(() => _radius = s.first),
+                style: SegmentedButton.styleFrom(
+                  backgroundColor: cuedoRaised,
+                  foregroundColor: cuedoMuted,
+                  selectedBackgroundColor: cuedoAccent,
+                  selectedForegroundColor: cuedoOnAccent,
+                  side: BorderSide.none,
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 18),
+            const Text('ALERT ME WHEN I', style: _label),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Arrive',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              value: _onArrive,
+              onChanged: (v) => setState(() => _onArrive = v),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Leave',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              value: _onLeave,
+              onChanged: (v) => setState(() => _onLeave = v),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: _goToMe,
+                child: const Text('Use my location'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving...' : 'Save place'),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -258,22 +311,34 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
       child: Scaffold(
         body: LayoutBuilder(
           builder: (context, box) {
-            final mapH = box.maxHeight * 0.42;
+            // The map is exactly the visible area above the sheet, so the
+            // pin always sits in the true centre of what you can see.
+            final mapH = box.maxHeight * (1 - _extent) + 28;
             return Stack(
               children: [
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: mapH + 28,
+                  height: mapH,
                   child: _buildMap(),
                 ),
-                Positioned(
-                  top: mapH,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _buildSheet(),
+                Positioned.fill(
+                  child: NotificationListener<DraggableScrollableNotification>(
+                    onNotification: (n) {
+                      setState(() => _extent = n.extent);
+                      return false;
+                    },
+                    child: DraggableScrollableSheet(
+                      controller: _sheetController,
+                      initialChildSize: _midExtent,
+                      minChildSize: _minExtent,
+                      maxChildSize: _maxExtent,
+                      snap: true,
+                      snapSizes: const [_minExtent, _midExtent, _maxExtent],
+                      builder: (context, scroll) => _buildSheet(scroll),
+                    ),
+                  ),
                 ),
                 Positioned(
                   top: topInset + 12,
