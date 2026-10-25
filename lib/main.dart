@@ -1,14 +1,17 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:native_geofence/native_geofence.dart';
-import 'screens/places_screen.dart';
-import 'data/database.dart';
-import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import 'data/database.dart';
+import 'screens/places_screen.dart';
 import 'theme.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 Future<void> _log(String line) async {
   try {
@@ -27,8 +30,11 @@ void startCallback() {
 }
 
 class WatchHandler extends TaskHandler {
+  AppDatabase? _db;
+
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    _db = AppDatabase();
     await _log('service started');
   }
 
@@ -41,9 +47,20 @@ class WatchHandler extends TaskHandler {
           timeLimit: Duration(seconds: 20),
         ),
       );
-      await _log(
-        'pos ${pos.latitude.toStringAsFixed(4)},${pos.longitude.toStringAsFixed(4)} acc ${pos.accuracy.round()}m',
-      );
+      await _log('pos acc ${pos.accuracy.round()}m');
+      final places = await _db!.allPlaces();
+      for (final p in places) {
+        final d = Geolocator.distanceBetween(
+          pos.latitude,
+          pos.longitude,
+          p.latitude,
+          p.longitude,
+        );
+        final inside = d <= p.radiusMeters;
+        await _log(
+          'dist ${p.name} ${d.round()}m ${inside ? "inside" : "outside"}',
+        );
+      }
     } catch (e) {
       await _log('pos failed: $e');
     }
@@ -51,6 +68,7 @@ class WatchHandler extends TaskHandler {
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    await _db?.close();
     await _log('service stopped');
   }
 }
@@ -139,7 +157,11 @@ Future<void> main() async {
   );
   await notificationsPlugin.initialize(settings);
   await NativeGeofenceManager.instance.initialize();
-  await repairGeofences();
+  try {
+    await repairGeofences();
+  } catch (_) {
+    // A failed repair must never stop the app from opening.
+  }
   runApp(const CuedoApp());
 }
 
@@ -148,9 +170,17 @@ class CuedoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(theme: buildTheme(), home: const PlacesScreen());
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: const PlacesScreen(),
+    );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Debug tools screen (opened from Settings)
+// ---------------------------------------------------------------------------
 
 class PermissionScreen extends StatefulWidget {
   const PermissionScreen({super.key});
@@ -159,19 +189,41 @@ class PermissionScreen extends StatefulWidget {
   State<PermissionScreen> createState() => _PermissionScreenState();
 }
 
+class _Summary {
+  final int count;
+  final int failed;
+  final Duration span;
+  final Duration longestGap;
+  const _Summary({
+    required this.count,
+    required this.failed,
+    required this.span,
+    required this.longestGap,
+  });
+}
+
 class _PermissionScreenState extends State<PermissionScreen>
     with WidgetsBindingObserver {
   PermissionStatus? _status;
   PermissionStatus? _bgStatus;
   PermissionStatus? _notifStatus;
+
   String _locationText = 'Not fetched yet';
   bool _gettingLocation = false;
+
+  bool _serviceRunning = false;
+  int? _activeCount;
+
+  List<String> _logLines = [];
+  String _filter = 'events';
+
+  static const _amber = Color(0xFFE9A23B);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _checkStatus();
+    _refreshAll();
   }
 
   @override
@@ -183,9 +235,25 @@ class _PermissionScreenState extends State<PermissionScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _checkStatus();
+      _refreshAll();
     }
   }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _refreshAll() async {
+    await _checkStatus();
+    await _refreshService();
+    await _refreshActive();
+    await _loadLog();
+  }
+
+  // ---- permissions ----
 
   Future<void> _checkStatus() async {
     final status = await Permission.location.status;
@@ -206,17 +274,13 @@ class _PermissionScreenState extends State<PermissionScreen>
     }
     final result = await Permission.location.request();
     if (!mounted) return;
-    setState(() {
-      _status = result;
-    });
+    setState(() => _status = result);
   }
 
   Future<void> _askBackground() async {
     final result = await Permission.locationAlways.request();
     if (!mounted) return;
-    setState(() {
-      _bgStatus = result;
-    });
+    setState(() => _bgStatus = result);
   }
 
   Future<void> _askNotifications() async {
@@ -226,23 +290,10 @@ class _PermissionScreenState extends State<PermissionScreen>
     }
     final result = await Permission.notification.request();
     if (!mounted) return;
-    setState(() {
-      _notifStatus = result;
-    });
+    setState(() => _notifStatus = result);
   }
 
-  Future<void> _sendTestNotification() async {
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'arrivals',
-        'Arrivals',
-        channelDescription: 'Arrival and reminder alerts',
-        importance: Importance.max,
-        priority: Priority.high,
-      ),
-    );
-    await notificationsPlugin.show(0, 'Cuedo', 'You arrived at Uni', details);
-  }
+  // ---- location ----
 
   Future<void> _getLocation() async {
     final enabled = await Geolocator.isLocationServiceEnabled();
@@ -265,63 +316,58 @@ class _PermissionScreenState extends State<PermissionScreen>
       if (!mounted) return;
       setState(() {
         _locationText =
-            '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _gettingLocation = false;
-        });
-      }
-    }
-  }
-
-  String _geofenceText = 'No geofence yet';
-
-  Future<void> _saveSpot() async {
-    try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-      final zone = Geofence(
-        id: 'test-place',
-        location: Location(
-          latitude: position.latitude,
-          longitude: position.longitude,
-        ),
-        radiusMeters: 150,
-        triggers: {GeofenceEvent.enter, GeofenceEvent.exit},
-        iosSettings: IosGeofenceSettings(initialTrigger: false),
-        androidSettings: AndroidGeofenceSettings(
-          initialTriggers: {GeofenceEvent.enter},
-          expiration: const Duration(days: 7),
-          notificationResponsiveness: const Duration(seconds: 30),
-        ),
-      );
-      await NativeGeofenceManager.instance.createGeofence(
-        zone,
-        geofenceTriggered,
-      );
-      if (!mounted) return;
-      setState(() {
-        _geofenceText = 'Geofence saved here (150 m)';
+            '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}  (±${position.accuracy.round()} m)';
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _geofenceText = 'Failed: $e';
-      });
+      setState(() => _locationText = 'Failed: $e');
+    } finally {
+      if (mounted) setState(() => _gettingLocation = false);
     }
   }
 
-  Future<void> _removeSpot() async {
-    await NativeGeofenceManager.instance.removeGeofenceById('test-place');
+  // ---- notifications ----
+
+  Future<void> _sendTestNotification() async {
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'arrivals',
+        'Arrivals',
+        channelDescription: 'Arrival and reminder alerts',
+        importance: Importance.max,
+        priority: Priority.high,
+      ),
+    );
+    await notificationsPlugin.show(0, 'Cuedo', 'Test notification', details);
+  }
+
+  // ---- geofences ----
+
+  Future<void> _refreshActive() async {
+    try {
+      final list = await NativeGeofenceManager.instance
+          .getRegisteredGeofences();
+      if (!mounted) return;
+      setState(() => _activeCount = list.length);
+    } catch (_) {}
+  }
+
+  Future<void> _repairNow() async {
+    try {
+      await repairGeofences();
+      _snack('Checked. Missing geofences were re-registered.');
+    } catch (e) {
+      _snack('Repair failed: $e');
+    }
+    await _refreshActive();
+  }
+
+  // ---- watching service ----
+
+  Future<void> _refreshService() async {
+    final running = await FlutterForegroundTask.isRunningService;
     if (!mounted) return;
-    setState(() {
-      _geofenceText = 'Geofence removed';
-    });
+    setState(() => _serviceRunning = running);
   }
 
   Future<void> _startWatching() async {
@@ -332,136 +378,448 @@ class _PermissionScreenState extends State<PermissionScreen>
       notificationText: 'Tap to open Cuedo',
       callback: startCallback,
     );
+    await Future.delayed(const Duration(milliseconds: 500));
+    await _refreshService();
   }
 
   Future<void> _stopWatching() async {
     await FlutterForegroundTask.stopService();
+    await Future.delayed(const Duration(milliseconds: 500));
+    await _refreshService();
+    await _loadLog();
   }
 
-  Future<void> _showLog() async {
+  // ---- log ----
+
+  Future<File> _logFile() async {
     final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/geofence_log.txt');
-    final text = await file.exists()
-        ? await file.readAsString()
-        : 'Log is empty';
-    if (!mounted) return;
-    setState(() {
-      _geofenceText = text;
-    });
+    return File('${dir.path}/geofence_log.txt');
   }
 
-  Future<void> _showActive() async {
-    final list = await NativeGeofenceManager.instance.getRegisteredGeofences();
+  Future<void> _loadLog() async {
+    final file = await _logFile();
+    final lines = await file.exists() ? await file.readAsLines() : <String>[];
     if (!mounted) return;
-    setState(() {
-      _geofenceText = 'Active geofences: ${list.length}';
-    });
+    setState(() => _logLines = lines);
   }
 
-  String get _buttonText {
-    if (_status == PermissionStatus.granted) return 'Location allowed';
-    if (_status == PermissionStatus.permanentlyDenied) return 'Open settings';
-    return 'Allow location';
+  Future<void> _clearLog() async {
+    final file = await _logFile();
+    if (await file.exists()) await file.delete();
+    await _loadLog();
   }
+
+  List<String> get _visibleLines {
+    bool keep(String l) {
+      switch (_filter) {
+        case 'events':
+          return l.contains(' enter ') || l.contains(' exit ');
+        case 'service':
+          return l.contains('service') ||
+              l.contains(' pos ') ||
+              l.contains(' dist ');
+        default:
+          return true;
+      }
+    }
+
+    final out = _logLines.where(keep).toList().reversed.toList();
+    return out.length > 200 ? out.sublist(0, 200) : out;
+  }
+
+  // Summary of the most recent watching session only.
+  _Summary? get _summary {
+    try {
+      final start = _logLines.lastIndexWhere(
+        (l) => l.contains('service started'),
+      );
+      final recent = _logLines.sublist(start < 0 ? 0 : start);
+      final ticks = recent.where((l) => l.contains(' pos ')).toList();
+      if (ticks.isEmpty) return null;
+      DateTime when(String l) => DateTime.parse(l.substring(0, 26));
+      var longest = Duration.zero;
+      for (var i = 1; i < ticks.length; i++) {
+        final gap = when(ticks[i]).difference(when(ticks[i - 1]));
+        if (gap > longest) longest = gap;
+      }
+      return _Summary(
+        count: ticks.length,
+        failed: ticks.where((l) => l.contains('pos failed')).length,
+        span: when(ticks.last).difference(when(ticks.first)),
+        longestGap: longest,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _fmt(Duration d) {
+    if (d.inMinutes >= 60) return '${d.inHours} h ${d.inMinutes % 60} m';
+    return '${d.inMinutes} min';
+  }
+
+  String _pretty(String l) {
+    if (l.length < 28 || l[4] != '-') return l;
+    return '${l.substring(11, 19)}  ${l.substring(27)}';
+  }
+
+  Color _lineColor(String l) {
+    if (l.contains(' enter ')) return cuedoTeal;
+    if (l.contains(' exit ')) return _amber;
+    if (l.contains('failed')) return Theme.of(context).colorScheme.error;
+    return cuedoMuted;
+  }
+
+  // ---- screen ----
 
   @override
   Widget build(BuildContext context) {
-    final foregroundGranted = _status == PermissionStatus.granted;
-    final backgroundGranted = _bgStatus == PermissionStatus.granted;
-    final notifGranted = _notifStatus == PermissionStatus.granted;
+    final fg = _status == PermissionStatus.granted;
+    final bg = _bgStatus == PermissionStatus.granted;
+    final notif = _notifStatus == PermissionStatus.granted;
+    final lines = _visibleLines;
+    final summary = _summary;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cuedo')),
-      body: SingleChildScrollView(
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+      appBar: AppBar(title: const Text('Debug tools')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+        children: [
+          _Section(
+            title: 'PERMISSIONS',
             children: [
-              Text('While using the app: ${_status ?? 'checking...'}'),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: foregroundGranted ? null : _askLocation,
-                child: Text(_buttonText),
+              _PermRow(
+                label: 'Location while using the app',
+                granted: fg,
+                onAllow: _askLocation,
               ),
-              const SizedBox(height: 32),
-              Text('All the time: ${_bgStatus ?? 'checking...'}'),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: (foregroundGranted && !backgroundGranted)
-                    ? _askBackground
-                    : null,
-                child: Text(
-                  backgroundGranted
-                      ? 'All the time allowed'
-                      : 'Allow all the time',
-                ),
+              _PermRow(
+                label: 'Location all the time',
+                granted: bg,
+                onAllow: fg ? _askBackground : null,
               ),
-              const SizedBox(height: 32),
-              Text('Notifications: ${_notifStatus ?? 'checking...'}'),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: notifGranted ? null : _askNotifications,
-                child: Text(
-                  notifGranted
-                      ? 'Notifications allowed'
-                      : 'Allow notifications',
-                ),
-              ),
-              const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: notifGranted ? _sendTestNotification : null,
-                child: const Text('Send test notification'),
-              ),
-              const SizedBox(height: 32),
-              Text(_locationText),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: (foregroundGranted && !_gettingLocation)
-                    ? _getLocation
-                    : null,
-                child: const Text('Get my location'),
-              ),
-              const SizedBox(height: 32),
-              Text(_geofenceText),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: (foregroundGranted && backgroundGranted)
-                    ? _saveSpot
-                    : null,
-                child: const Text('Save this spot as a geofence'),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _removeSpot,
-                child: const Text('Remove geofence'),
-              ),
-              TextButton(
-                onPressed: _showActive,
-                child: const Text('Show active geofences'),
-              ),
-              TextButton(
-                onPressed: _showLog,
-                child: const Text('Show geofence log'),
-              ),
-              ElevatedButton(
-                onPressed: _startWatching,
-                child: const Text('Start watching'),
-              ),
-              TextButton(
-                onPressed: _stopWatching,
-                child: const Text('Stop watching'),
-              ),
-              const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PlacesScreen()),
-                ),
-                child: const Text('My places'),
+              _PermRow(
+                label: 'Notifications',
+                granted: notif,
+                onAllow: _askNotifications,
               ),
             ],
           ),
-        ),
+          _Section(
+            title: 'WATCHING SERVICE',
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: _serviceRunning ? cuedoTeal : cuedoMuted,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    _serviceRunning ? 'Running' : 'Stopped',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: cuedoInk,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _serviceRunning ? null : _startWatching,
+                      child: const Text('Start'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _serviceRunning ? _stopWatching : null,
+                      child: const Text('Stop'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          _Section(
+            title: 'GEOFENCES',
+            children: [
+              Text(
+                _activeCount == null
+                    ? 'Checking...'
+                    : '$_activeCount registered with Android',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: cuedoInk,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: _refreshActive,
+                    child: const Text('Refresh count'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _repairNow,
+                    child: const Text('Re-register missing'),
+                  ),
+                  OutlinedButton(
+                    onPressed: notif ? _sendTestNotification : null,
+                    child: const Text('Test notification'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          _Section(
+            title: 'LOCATION',
+            children: [
+              Text(_locationText, style: const TextStyle(color: cuedoInk)),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: (fg && !_gettingLocation) ? _getLocation : null,
+                child: const Text('Get my location'),
+              ),
+            ],
+          ),
+          _Section(
+            title: 'LOG',
+            children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final f in const [
+                    ['events', 'Events'],
+                    ['service', 'Service'],
+                    ['all', 'All'],
+                  ])
+                    ChoiceChip(
+                      label: Text(f[1]),
+                      selected: _filter == f[0],
+                      onSelected: (_) => setState(() => _filter = f[0]),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: cuedoTint,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: summary == null
+                    ? const Text(
+                        'No watching session in the log yet',
+                        style: TextStyle(color: cuedoMuted),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Last watching session',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: cuedoMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              _Stat('${summary.count}', 'Checks'),
+                              _Stat('${summary.failed}', 'Failed'),
+                              _Stat(_fmt(summary.span), 'Ran for'),
+                              _Stat(_fmt(summary.longestGap), 'Longest gap'),
+                            ],
+                          ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                height: 320,
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cuedoBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: cuedoBorder),
+                ),
+                child: lines.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'Nothing here yet',
+                          style: TextStyle(color: cuedoMuted),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: lines.length,
+                        itemBuilder: (_, i) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Text(
+                            _pretty(lines[i]),
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: _lineColor(lines[i]),
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(onPressed: _loadLog, child: const Text('Refresh')),
+                  TextButton(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: lines.join('\n')),
+                      );
+                      _snack('Copied ${lines.length} lines');
+                    },
+                    child: const Text('Copy'),
+                  ),
+                  TextButton(
+                    onPressed: _clearLog,
+                    child: const Text('Clear log'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  const _Section({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: cuedoMuted,
+              ),
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cuedoSurface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: cuedoBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PermRow extends StatelessWidget {
+  final String label;
+  final bool granted;
+  final VoidCallback? onAllow;
+  const _PermRow({
+    required this.label,
+    required this.granted,
+    required this.onAllow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: cuedoInk,
+              ),
+            ),
+          ),
+          if (granted)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: cuedoTint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                'On',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: cuedoOnTint,
+                ),
+              ),
+            )
+          else
+            TextButton(onPressed: onAllow, child: const Text('Allow')),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  final String value;
+  final String label;
+  const _Stat(this.value, this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: cuedoInk,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 11, color: cuedoMuted),
+          ),
+        ],
       ),
     );
   }

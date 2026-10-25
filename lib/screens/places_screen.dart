@@ -1,74 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
+
 import '../data/database.dart';
-import 'package:native_geofence/native_geofence.dart';
-import '../main.dart' show geofenceTriggered, PermissionScreen;
 import '../theme.dart';
 import 'add_place_screen.dart';
 import 'place_detail_screen.dart';
-import 'setup_screen.dart';
 import 'settings_screen.dart';
 
 class PlacesScreen extends StatelessWidget {
   const PlacesScreen({super.key});
-
-  Future<void> _addPlace(BuildContext context) async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Name this place'),
-        content: TextField(controller: controller, autofocus: true),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (name == null || name.isEmpty) return;
-
-    final position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-    );
-    final id = DateTime.now().millisecondsSinceEpoch.toString();
-    await db.savePlace(
-      PlacesCompanion.insert(
-        id: id,
-        name: name,
-        latitude: position.latitude,
-        longitude: position.longitude,
-      ),
-    );
-    await NativeGeofenceManager.instance.createGeofence(
-      Geofence(
-        id: id,
-        location: Location(
-          latitude: position.latitude,
-          longitude: position.longitude,
-        ),
-        radiusMeters: 100,
-        triggers: {GeofenceEvent.enter, GeofenceEvent.exit},
-        iosSettings: IosGeofenceSettings(initialTrigger: false),
-        androidSettings: AndroidGeofenceSettings(
-          initialTriggers: {GeofenceEvent.enter},
-          expiration: const Duration(days: 7),
-          notificationResponsiveness: const Duration(seconds: 30),
-        ),
-      ),
-      geofenceTriggered,
-    );
-  }
-
-  Future<void> _deletePlace(String id) async {
-    await NativeGeofenceManager.instance.removeGeofenceById(id);
-    await db.deletePlace(id);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +36,7 @@ class PlacesScreen extends StatelessWidget {
               const SizedBox(height: 16),
               if (places.isEmpty) const _EmptyState(),
               for (final p in places) ...[
-                _PlaceCard(place: p, onDelete: () => _deletePlace(p.id)),
+                _PlaceCard(place: p),
                 const SizedBox(height: 12),
               ],
             ],
@@ -125,7 +64,7 @@ class _StatusBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFE3F1EE),
+        color: cuedoTint,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -144,7 +83,7 @@ class _StatusBanner extends StatelessWidget {
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF0F5C52),
+              color: cuedoOnTint,
             ),
           ),
         ],
@@ -166,12 +105,16 @@ class _EmptyState extends StatelessWidget {
           SizedBox(height: 12),
           Text(
             'No places yet',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: cuedoInk,
+            ),
           ),
           SizedBox(height: 4),
           Text(
             'Tap Add place to save your first one',
-            style: TextStyle(color: Color(0xFF4B635F)),
+            style: TextStyle(color: cuedoMuted),
           ),
         ],
       ),
@@ -181,13 +124,12 @@ class _EmptyState extends StatelessWidget {
 
 class _PlaceCard extends StatelessWidget {
   final PlaceRow place;
-  final VoidCallback onDelete;
-  const _PlaceCard({required this.place, required this.onDelete});
+  const _PlaceCard({required this.place});
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: cuedoSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: const BorderSide(color: cuedoBorder),
@@ -201,7 +143,6 @@ class _PlaceCard extends StatelessWidget {
           ),
         ),
         borderRadius: BorderRadius.circular(20),
-
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -210,7 +151,7 @@ class _PlaceCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: const BoxDecoration(
-                  color: Color(0xFFD6EEE9),
+                  color: cuedoTint,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.place, color: cuedoTeal),
@@ -235,12 +176,12 @@ class _PlaceCard extends StatelessWidget {
                           : place.onArrive
                           ? 'Arrive only'
                           : 'Leave only',
-                      style: const TextStyle(color: Color(0xFF4B635F)),
+                      style: const TextStyle(color: cuedoMuted),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Color(0xFF4B635F)),
+              const Icon(Icons.chevron_right, color: cuedoMuted),
             ],
           ),
         ),

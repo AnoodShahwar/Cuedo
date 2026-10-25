@@ -1,12 +1,13 @@
-import 'package:flutter/material.dart';
-import '../theme.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:native_geofence/native_geofence.dart';
+
 import '../data/database.dart';
 import '../main.dart' show geofenceTriggered;
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import '../theme.dart';
 
 class AddPlaceScreen extends StatefulWidget {
   const AddPlaceScreen({super.key});
@@ -59,7 +60,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
 
   static const _label = TextStyle(
     fontWeight: FontWeight.w700,
-    color: Color(0xFF4B635F),
+    color: cuedoMuted,
   );
 
   Future<void> _save() async {
@@ -100,7 +101,6 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
           iosSettings: IosGeofenceSettings(initialTrigger: false),
           androidSettings: AndroidGeofenceSettings(
             initialTriggers: {if (_onArrive) GeofenceEvent.enter},
-
             notificationResponsiveness: const Duration(seconds: 30),
           ),
         ),
@@ -121,7 +121,6 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Placeholder for the map
             SizedBox(
               height: 320,
               child: ClipRRect(
@@ -138,10 +137,34 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
                         },
                       ),
                       children: [
-                        TileLayer(
-                          urlTemplate:
-                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'com.example.cuedo',
+                        ColorFiltered(
+                          colorFilter: const ColorFilter.matrix(<double>[
+                            0.55,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0.55,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0.55,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                          ]),
+                          child: TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.example.cuedo',
+                          ),
                         ),
                         CircleLayer(
                           circles: [
@@ -172,15 +195,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: _nameController,
-              decoration: InputDecoration(
-                hintText: 'Supermarket',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: cuedoBorder),
-                ),
-              ),
+              decoration: const InputDecoration(hintText: 'Supermarket'),
             ),
             const SizedBox(height: 24),
             const Text('Radius', style: _label),

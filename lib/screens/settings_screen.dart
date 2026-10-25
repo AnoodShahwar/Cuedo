@@ -73,10 +73,7 @@ class _Heading extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         text,
-        style: const TextStyle(
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF4B635F),
-        ),
+        style: const TextStyle(fontWeight: FontWeight.w700, color: cuedoMuted),
       ),
     );
   }
@@ -89,7 +86,7 @@ class _Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: cuedoSurface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
@@ -115,7 +112,7 @@ class _Circle extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: 22,
-      backgroundColor: const Color(0xFFD6EEE9),
+      backgroundColor: cuedoTint,
       child: Icon(icon, color: cuedoTeal),
     );
   }
@@ -141,14 +138,14 @@ class _StatusRow extends StatelessWidget {
           ? Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFFE3F1EE),
+                color: cuedoTint,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Text(
                 'On',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF0F5C52),
+                  color: cuedoOnTint,
                 ),
               ),
             )
@@ -171,7 +168,7 @@ class _InfoRow extends StatelessWidget {
         title,
         style: const TextStyle(fontWeight: FontWeight.w600, color: cuedoInk),
       ),
-      trailing: Text(value, style: const TextStyle(color: Color(0xFF4B635F))),
+      trailing: Text(value, style: const TextStyle(color: cuedoMuted)),
     );
   }
 }
@@ -190,7 +187,7 @@ class _LinkRow extends StatelessWidget {
         title,
         style: const TextStyle(fontWeight: FontWeight.w600, color: cuedoInk),
       ),
-      trailing: const Icon(Icons.chevron_right, color: Color(0xFF4B635F)),
+      trailing: const Icon(Icons.chevron_right, color: cuedoMuted),
       onTap: onTap,
     );
   }

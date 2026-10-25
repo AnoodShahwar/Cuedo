@@ -58,7 +58,7 @@ class _SetupScreenState extends State<SetupScreen> {
         children: [
           const Text(
             'Four quick steps so your alerts arrive on time.',
-            style: TextStyle(color: Color(0xFF4B635F), fontSize: 16),
+            style: TextStyle(color: cuedoMuted, fontSize: 16),
           ),
           const SizedBox(height: 24),
           for (var i = 0; i < _steps.length; i++) ...[
@@ -95,7 +95,7 @@ class _StepCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cuedoSurface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: cuedoBorder),
       ),
@@ -108,7 +108,7 @@ class _StepCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: const BoxDecoration(
-                  color: Color(0xFFD6EEE9),
+                  color: cuedoTint,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(step.icon, color: cuedoTeal),
@@ -128,7 +128,7 @@ class _StepCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(step.body, style: const TextStyle(color: Color(0xFF4B635F))),
+          Text(step.body, style: const TextStyle(color: cuedoMuted)),
           if (!done) ...[
             const SizedBox(height: 12),
             OutlinedButton(onPressed: onPressed, child: Text(step.button)),

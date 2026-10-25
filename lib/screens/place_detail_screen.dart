@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
 import 'package:native_geofence/native_geofence.dart';
+
 import '../data/database.dart';
+import '../theme.dart';
 
 class PlaceDetailScreen extends StatefulWidget {
   final String placeId;
@@ -20,7 +21,8 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
   // Placeholder items. Real reminders come later.
   final Map<String, bool> _items = {'Eggs': true, 'Milk': true, 'Bread': true};
 
-  static const _muted = Color(0xFF4B635F);
+  static const _muted = cuedoMuted;
+
   Future<void> _confirmDelete() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -45,7 +47,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
     try {
       await NativeGeofenceManager.instance.removeGeofenceById(widget.placeId);
     } catch (_) {
-      // The geofence may already have expired. Deleting the place still goes ahead.
+      // The geofence may already be gone. Deleting the place still goes ahead.
     }
     await db.deletePlace(widget.placeId);
     if (mounted) Navigator.pop(context);
@@ -71,7 +73,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
           for (final entry in _items.entries) ...[
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cuedoSurface,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: cuedoBorder),
               ),
@@ -88,6 +90,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
                 activeColor: cuedoTeal,
+                checkColor: const Color(0xFF0A1F1B),
               ),
             ),
             const SizedBox(height: 8),
@@ -95,15 +98,9 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
           const SizedBox(height: 4),
           Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: TextField(
-                  decoration: InputDecoration(
-                    hintText: 'Add an item',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: cuedoBorder),
-                    ),
-                  ),
+                  decoration: InputDecoration(hintText: 'Add an item'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -112,6 +109,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                 icon: const Icon(Icons.add),
                 style: IconButton.styleFrom(
                   backgroundColor: cuedoTeal,
+                  foregroundColor: const Color(0xFF0A1F1B),
                   fixedSize: const Size(52, 52),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
@@ -129,15 +127,16 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: cuedoInk,
+              color: cuedoTint,
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: cuedoBorder),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Cuedo  ·  now',
-                  style: TextStyle(fontSize: 12, color: Color(0xFFA9C9C3)),
+                  style: TextStyle(fontSize: 12, color: cuedoMuted),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -145,13 +144,13 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: cuedoInk,
                   ),
                 ),
                 const SizedBox(height: 2),
                 const Text(
                   'Eggs, milk, bread',
-                  style: TextStyle(color: Color(0xFFD6EEE9)),
+                  style: TextStyle(color: cuedoOnTint),
                 ),
               ],
             ),
