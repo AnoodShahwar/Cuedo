@@ -8,7 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:native_geofence/native_geofence.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
-
+import 'screens/log_view.dart';
 import 'data/database.dart';
 import 'screens/home_shell.dart';
 import 'theme.dart';
@@ -396,11 +396,17 @@ class _PermissionScreenState extends State<PermissionScreen>
     return File('${dir.path}/geofence_log.txt');
   }
 
+  Map<String, String> _names = {};
+
   Future<void> _loadLog() async {
     final file = await _logFile();
     final lines = await file.exists() ? await file.readAsLines() : <String>[];
+    final places = await db.allPlaces();
     if (!mounted) return;
-    setState(() => _logLines = lines);
+    setState(() {
+      _logLines = lines;
+      _names = {for (final p in places) p.id: p.name};
+    });
   }
 
   Future<void> _clearLog() async {
@@ -647,38 +653,12 @@ class _PermissionScreenState extends State<PermissionScreen>
                       ),
               ),
               const SizedBox(height: 12),
-              Container(
-                height: 320,
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cuedoBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: cuedoBorder),
-                ),
-                child: lines.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Nothing here yet',
-                          style: TextStyle(color: cuedoMuted),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: lines.length,
-                        itemBuilder: (_, i) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            _pretty(lines[i]),
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 12,
-                              color: _lineColor(lines[i]),
-                            ),
-                          ),
-                        ),
-                      ),
+              const Text(
+                'Newest first',
+                style: TextStyle(fontSize: 12, color: cuedoMuted),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
+              LogView(lines: _logLines, filter: _filter, names: _names),
               Wrap(
                 spacing: 8,
                 children: [
