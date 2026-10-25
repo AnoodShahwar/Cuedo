@@ -10,7 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'data/database.dart';
-import 'screens/places_screen.dart';
+import 'screens/home_shell.dart';
 import 'theme.dart';
 
 Future<void> _log(String line) async {
@@ -173,7 +173,7 @@ class CuedoApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: const PlacesScreen(),
+      home: const HomeShell(),
     );
   }
 }

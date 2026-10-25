@@ -4,7 +4,6 @@ import '../data/database.dart';
 import '../theme.dart';
 import 'add_place_screen.dart';
 import 'place_detail_screen.dart';
-import 'settings_screen.dart';
 
 class PlacesScreen extends StatelessWidget {
   const PlacesScreen({super.key});
@@ -12,19 +11,7 @@ class PlacesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My places'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Places')),
       body: StreamBuilder<List<PlaceRow>>(
         stream: db.watchPlaces(),
         builder: (context, snapshot) {
