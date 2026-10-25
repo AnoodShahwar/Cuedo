@@ -97,38 +97,78 @@ Future<void> repairGeofences() async {
 }
 
 @pragma('vm:entry-point')
-Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
-  await _log(
-    '${params.event.name} ${params.geofences.map((g) => g.id).join(",")}',
-  );
-  var name = 'a place';
-  if (params.geofences.isNotEmpty) {
-    try {
-      final database = AppDatabase();
-      name = await database.placeName(params.geofences.first.id) ?? name;
-      await database.close();
-    } catch (_) {
-      // If the lookup fails, we still show a generic notification.
-    }
-  }
-  final verb = params.event == GeofenceEvent.enter ? 'Arrived at' : 'Left';
+class AlertText {
+  final String short;
+  final List<String> lines;
+  const AlertText(this.short, this.lines);
+}
 
+AlertText buildAlertText(List<ReminderRow> all) {
+  final items = all
+      .where((r) => !r.isNote && !r.done)
+      .map((r) => r.body)
+      .toList();
+  final notes = all.where((r) => r.isNote).map((r) => r.body).toList();
+  final lines = <String>[
+    for (final i in items) '•  $i',
+    for (final n in notes) 'Note: $n',
+  ];
+  final bits = <String>[];
+  if (items.isNotEmpty) bits.add(items.join(', '));
+  if (notes.isNotEmpty) {
+    bits.add(notes.length == 1 ? '1 note' : '${notes.length} notes');
+  }
+  return AlertText(bits.join(' · '), lines);
+}
+
+Future<void> showAlert(String title, AlertText text, {int id = 1}) async {
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(
     const InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     ),
   );
-  const details = NotificationDetails(
+  final details = NotificationDetails(
     android: AndroidNotificationDetails(
       'arrivals',
       'Arrivals',
       channelDescription: 'Arrival and reminder alerts',
       importance: Importance.max,
       priority: Priority.high,
+      styleInformation: text.lines.isEmpty
+          ? null
+          : InboxStyleInformation(text.lines, contentTitle: title),
     ),
   );
-  await plugin.show(1, 'Cuedo', '$verb $name', details);
+  await plugin.show(id, title, text.short.isEmpty ? null : text.short, details);
+}
+
+@pragma('vm:entry-point')
+Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
+  await _log(
+    '${params.event.name} ${params.geofences.map((g) => g.id).join(",")}',
+  );
+  final arrived = params.event == GeofenceEvent.enter;
+  var name = 'a place';
+  var text = const AlertText('', <String>[]);
+  var alertId = 1;
+  if (params.geofences.isNotEmpty) {
+    final id = params.geofences.first.id;
+    alertId = id.hashCode & 0x7fffffff;
+    try {
+      final database = AppDatabase();
+      name = await database.placeName(id) ?? name;
+      if (arrived) text = buildAlertText(await database.remindersFor(id));
+      await database.close();
+    } catch (_) {
+      // If the lookup fails, we still show a generic notification.
+    }
+  }
+  await showAlert(
+    arrived ? 'Arrived at $name' : 'Left $name',
+    text,
+    id: alertId,
+  );
 }
 
 final FlutterLocalNotificationsPlugin notificationsPlugin =

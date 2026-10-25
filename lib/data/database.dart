@@ -49,6 +49,16 @@ class AppDatabase extends _$AppDatabase {
   // Places
   Stream<List<PlaceRow>> watchPlaces() => select(places).watch();
 
+  Future<List<PlaceRow>> allPlaces() => select(places).get();
+
+  Future<PlaceRow?> placeById(String id) =>
+      (select(places)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<String?> placeName(String id) async {
+    final row = await placeById(id);
+    return row?.name;
+  }
+
   Future<void> savePlace(PlacesCompanion entry) =>
       into(places).insertOnConflictUpdate(entry);
 
@@ -57,21 +67,18 @@ class AppDatabase extends _$AppDatabase {
     await (delete(places)..where((t) => t.id.equals(id))).go();
   }
 
-  Future<String?> placeName(String id) async {
-    final row = await (select(
-      places,
-    )..where((t) => t.id.equals(id))).getSingleOrNull();
-    return row?.name;
-  }
-
-  Future<List<PlaceRow>> allPlaces() => select(places).get();
-
   // Reminders
   Stream<List<ReminderRow>> watchReminders(String placeId) =>
       (select(reminders)
             ..where((t) => t.placeId.equals(placeId))
             ..orderBy([(t) => OrderingTerm.asc(t.id)]))
           .watch();
+
+  Future<List<ReminderRow>> remindersFor(String placeId) =>
+      (select(reminders)
+            ..where((t) => t.placeId.equals(placeId))
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .get();
 
   Future<void> addReminder(
     String placeId,
@@ -96,12 +103,6 @@ class AppDatabase extends _$AppDatabase {
   Future<void> clearDone(String placeId) => (delete(
     reminders,
   )..where((t) => t.placeId.equals(placeId) & t.done.equals(true))).go();
-
-  Future<List<ReminderRow>> remindersFor(String placeId) =>
-      (select(reminders)
-            ..where((t) => t.placeId.equals(placeId))
-            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
-          .get();
 }
 
 final db = AppDatabase();
