@@ -19,12 +19,25 @@ class PlacesScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 96),
             children: [
-              _StatusBanner(count: places.length),
-              const SizedBox(height: 16),
-              if (places.isEmpty) const _EmptyState(),
-              for (final p in places) ...[
-                _PlaceCard(place: p),
-                const SizedBox(height: 12),
+              _StatusCard(count: places.length),
+              if (places.isEmpty)
+                const _EmptyState()
+              else ...[
+                const SizedBox(height: 24),
+                const Text(
+                  'YOUR PLACES',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                    color: cuedoMuted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final p in places) ...[
+                  _PlaceCard(place: p),
+                  const SizedBox(height: 10),
+                ],
               ],
             ],
           );
@@ -36,41 +49,56 @@ class PlacesScreen extends StatelessWidget {
           MaterialPageRoute(builder: (_) => const AddPlaceScreen()),
         ),
         icon: const Icon(Icons.add),
-        label: const Text('Add place'),
+        label: const Text(
+          'Add place',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
     );
   }
 }
 
-class _StatusBanner extends StatelessWidget {
+class _StatusCard extends StatelessWidget {
   final int count;
-  const _StatusBanner({required this.count});
+  const _StatusCard({required this.count});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: cuedoTint,
-        borderRadius: BorderRadius.circular(14),
+        color: cuedoSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: cuedoBorder),
       ),
       child: Row(
         children: [
           Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
-              color: cuedoTeal,
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: count == 0 ? cuedoMuted : cuedoOk,
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            count == 1 ? 'Watching 1 place' : 'Watching $count places',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: cuedoOnTint,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  count == 1 ? 'Watching 1 place' : 'Watching $count places',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: cuedoInk,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Alerts when you arrive or leave',
+                  style: TextStyle(fontSize: 13, color: cuedoMuted),
+                ),
+              ],
             ),
           ),
         ],
@@ -85,10 +113,10 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.only(top: 80),
+      padding: EdgeInsets.only(top: 72),
       child: Column(
         children: [
-          Icon(Icons.place_outlined, size: 64, color: cuedoTeal),
+          Icon(Icons.place_outlined, size: 56, color: cuedoAccent),
           SizedBox(height: 12),
           Text(
             'No places yet',
@@ -118,10 +146,11 @@ class _PlaceCard extends StatelessWidget {
     return Material(
       color: cuedoSurface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         side: const BorderSide(color: cuedoBorder),
       ),
       child: InkWell(
+        borderRadius: BorderRadius.circular(18),
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -129,21 +158,20 @@ class _PlaceCard extends StatelessWidget {
                 PlaceDetailScreen(placeId: place.id, name: place.name),
           ),
         ),
-        borderRadius: BorderRadius.circular(20),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
-                decoration: const BoxDecoration(
-                  color: cuedoTint,
-                  shape: BoxShape.circle,
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: cuedoAccentTint,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.place, color: cuedoTeal),
+                child: const Icon(Icons.place, color: cuedoAccent),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,19 +179,19 @@ class _PlaceCard extends StatelessWidget {
                     Text(
                       place.name,
                       style: const TextStyle(
-                        fontSize: 18,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
                         color: cuedoInk,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      place.onArrive && place.onLeave
-                          ? 'Arrive and leave'
-                          : place.onArrive
-                          ? 'Arrive only'
-                          : 'Leave only',
-                      style: const TextStyle(color: cuedoMuted),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (place.onArrive) const _Tag('Arrive'),
+                        if (place.onLeave) const _Tag('Leave'),
+                      ],
                     ),
                   ],
                 ),
@@ -171,6 +199,30 @@ class _PlaceCard extends StatelessWidget {
               const Icon(Icons.chevron_right, color: cuedoMuted),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  final String text;
+  const _Tag(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: cuedoRaised,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFFC4CCDB),
         ),
       ),
     );
