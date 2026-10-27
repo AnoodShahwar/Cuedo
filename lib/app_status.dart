@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 /// A snapshot of everything Cuedo needs from the phone.
 class AppStatus {
@@ -9,6 +10,7 @@ class AppStatus {
   final bool notifications;
   final bool battery;
   final bool gpsOn;
+  final bool watching;
 
   const AppStatus({
     required this.location,
@@ -16,6 +18,7 @@ class AppStatus {
     required this.notifications,
     required this.battery,
     required this.gpsOn,
+    required this.watching,
   });
 
   /// Alerts can work at all.
@@ -32,6 +35,7 @@ class AppStatus {
       notifications: await Permission.notification.isGranted,
       battery: await Permission.ignoreBatteryOptimizations.isGranted,
       gpsOn: await Geolocator.isLocationServiceEnabled(),
+      watching: await FlutterForegroundTask.isRunningService,
     );
   }
 }

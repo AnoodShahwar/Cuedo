@@ -66,7 +66,13 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 24),
               const _Heading('WATCHING'),
               _Group(
-                children: [_WatchRow(canStart: s?.locationAlways ?? false)],
+                children: [
+                  _WatchRow(
+                    running: s?.watching ?? false,
+                    canStart: s?.locationAlways ?? false,
+                    refresh: refresh,
+                  ),
+                ],
               ),
               const SizedBox(height: 24),
               const _Heading('FAMILY'),
@@ -208,42 +214,18 @@ class _StatusRow extends StatelessWidget {
   }
 }
 
-class _WatchRow extends StatefulWidget {
+class _WatchRow extends StatelessWidget {
+  final bool running;
   final bool canStart;
-  const _WatchRow({required this.canStart});
+  final Future<void> Function() refresh;
+  const _WatchRow({
+    required this.running,
+    required this.canStart,
+    required this.refresh,
+  });
 
-  @override
-  State<_WatchRow> createState() => _WatchRowState();
-}
-
-class _WatchRowState extends State<_WatchRow> with WidgetsBindingObserver {
-  bool _running = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _read();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _read();
-  }
-
-  Future<void> _read() async {
-    final r = await FlutterForegroundTask.isRunningService;
-    if (mounted) setState(() => _running = r);
-  }
-
-  Future<void> _toggle(bool on) async {
-    if (on && !widget.canStart) {
+  Future<void> _toggle(BuildContext context, bool on) async {
+    if (on && !canStart) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Allow location all the time first')),
       );
@@ -261,7 +243,7 @@ class _WatchRowState extends State<_WatchRow> with WidgetsBindingObserver {
       await FlutterForegroundTask.stopService();
     }
     await Future.delayed(const Duration(milliseconds: 500));
-    await _read();
+    await refresh();
   }
 
   @override
@@ -276,7 +258,7 @@ class _WatchRowState extends State<_WatchRow> with WidgetsBindingObserver {
         'Checks your location every minute so alerts are not missed. '
         'Shows a notification. Stops if the phone restarts.',
       ),
-      trailing: Switch(value: _running, onChanged: _toggle),
+      trailing: Switch(value: running, onChanged: (v) => _toggle(context, v)),
     );
   }
 }
