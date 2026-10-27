@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
-import '../main.dart' show PermissionScreen;
+import '../app_status.dart';
+import '../main.dart' show PermissionScreen, startCallback;
 import '../theme.dart';
 import 'setup_screen.dart';
 
@@ -11,53 +13,99 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        children: [
-          const _Heading('PERMISSIONS'),
-          const _Group(
+      body: StatusBuilder(
+        builder: (context, s, refresh) {
+          Future<void> fix(Future<void> Function() action) async {
+            await action();
+            await refresh();
+          }
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             children: [
-              _StatusRow(Icons.place_outlined, 'Location', ok: true),
-              _StatusRow(Icons.my_location, 'Location all the time', ok: true),
-              _StatusRow(Icons.notifications_none, 'Notifications', ok: true),
-              _StatusRow(
-                Icons.battery_charging_full,
-                'Battery',
-                ok: false,
-                hint: 'Restricted. Alerts may arrive late.',
+              const _Heading('STATUS'),
+              _Group(
+                children: [
+                  _StatusRow(
+                    icon: Icons.place_outlined,
+                    title: 'Location',
+                    ok: s?.location,
+                    hint: 'Needed to know when you reach a place.',
+                    onFix: () => fix(AppActions.fixLocation),
+                  ),
+                  _StatusRow(
+                    icon: Icons.my_location,
+                    title: 'Location all the time',
+                    ok: s?.locationAlways,
+                    hint: 'Needed so alerts work when the app is closed.',
+                    onFix: () => fix(AppActions.fixAlways),
+                  ),
+                  _StatusRow(
+                    icon: Icons.notifications_none,
+                    title: 'Notifications',
+                    ok: s?.notifications,
+                    hint: 'Needed to show your alerts.',
+                    onFix: () => fix(AppActions.fixNotifications),
+                  ),
+                  _StatusRow(
+                    icon: Icons.battery_charging_full,
+                    title: 'Battery',
+                    ok: s?.battery,
+                    hint: 'Restricted. Alerts may arrive late or not at all.',
+                    onFix: () => fix(AppActions.fixBattery),
+                  ),
+                  _StatusRow(
+                    icon: Icons.gps_fixed,
+                    title: 'Phone location',
+                    ok: s?.gpsOn,
+                    hint: 'Switched off. Cuedo cannot see where you are.',
+                    onFix: () => fix(AppActions.fixGps),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const _Heading('WATCHING'),
+              _Group(
+                children: [_WatchRow(canStart: s?.locationAlways ?? false)],
+              ),
+              const SizedBox(height: 24),
+              const _Heading('FAMILY'),
+              const _Group(
+                children: [
+                  _InfoRow(
+                    Icons.people_outline,
+                    'Notify family',
+                    'Coming soon',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const _Heading('MORE'),
+              _Group(
+                children: [
+                  _LinkRow(
+                    Icons.refresh,
+                    'Run setup again',
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SetupScreen()),
+                    ).then((_) => refresh()),
+                  ),
+                  _LinkRow(
+                    Icons.bug_report_outlined,
+                    'Debug tools',
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PermissionScreen(),
+                      ),
+                    ).then((_) => refresh()),
+                  ),
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: 24),
-          const _Heading('FAMILY'),
-          const _Group(
-            children: [
-              _InfoRow(Icons.people_outline, 'Notify family', 'Coming soon'),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const _Heading('MORE'),
-          _Group(
-            children: [
-              _LinkRow(
-                Icons.refresh,
-                'Run setup again',
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SetupScreen()),
-                ),
-              ),
-              _LinkRow(
-                Icons.bug_report_outlined,
-                'Debug tools',
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PermissionScreen()),
-                ),
-              ),
-            ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -112,8 +160,8 @@ class _Circle extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: 22,
-      backgroundColor: cuedoTint,
-      child: Icon(icon, color: cuedoTeal),
+      backgroundColor: cuedoAccentTint,
+      child: Icon(icon, color: cuedoAccent),
     );
   }
 }
@@ -121,9 +169,16 @@ class _Circle extends StatelessWidget {
 class _StatusRow extends StatelessWidget {
   final IconData icon;
   final String title;
-  final bool ok;
-  final String? hint;
-  const _StatusRow(this.icon, this.title, {required this.ok, this.hint});
+  final bool? ok; // null = still checking
+  final String hint;
+  final VoidCallback onFix;
+  const _StatusRow({
+    required this.icon,
+    required this.title,
+    required this.ok,
+    required this.hint,
+    required this.onFix,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -133,23 +188,95 @@ class _StatusRow extends StatelessWidget {
         title,
         style: const TextStyle(fontWeight: FontWeight.w600, color: cuedoInk),
       ),
-      subtitle: hint == null ? null : Text(hint!),
-      trailing: ok
+      subtitle: ok == false ? Text(hint) : null,
+      trailing: ok == null
+          ? const Text('...', style: TextStyle(color: cuedoMuted))
+          : ok!
           ? Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
-                color: cuedoTint,
+                color: cuedoOkTint,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Text(
                 'On',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: cuedoOnTint,
-                ),
+                style: TextStyle(fontWeight: FontWeight.w600, color: cuedoOk),
               ),
             )
-          : TextButton(onPressed: () {}, child: const Text('Fix')),
+          : TextButton(onPressed: onFix, child: const Text('Fix')),
+    );
+  }
+}
+
+class _WatchRow extends StatefulWidget {
+  final bool canStart;
+  const _WatchRow({required this.canStart});
+
+  @override
+  State<_WatchRow> createState() => _WatchRowState();
+}
+
+class _WatchRowState extends State<_WatchRow> with WidgetsBindingObserver {
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _read();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _read();
+  }
+
+  Future<void> _read() async {
+    final r = await FlutterForegroundTask.isRunningService;
+    if (mounted) setState(() => _running = r);
+  }
+
+  Future<void> _toggle(bool on) async {
+    if (on && !widget.canStart) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Allow location all the time first')),
+      );
+      return;
+    }
+    if (on) {
+      await FlutterForegroundTask.startService(
+        serviceId: 256,
+        serviceTypes: [ForegroundServiceTypes.location],
+        notificationTitle: 'Cuedo is watching your places',
+        notificationText: 'Tap to open Cuedo',
+        callback: startCallback,
+      );
+    } else {
+      await FlutterForegroundTask.stopService();
+    }
+    await Future.delayed(const Duration(milliseconds: 500));
+    await _read();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: const _Circle(Icons.visibility_outlined),
+      title: const Text(
+        'Keep Cuedo running',
+        style: TextStyle(fontWeight: FontWeight.w600, color: cuedoInk),
+      ),
+      subtitle: const Text(
+        'Checks your location every minute so alerts are not missed. '
+        'Shows a notification. Stops if the phone restarts.',
+      ),
+      trailing: Switch(value: _running, onChanged: _toggle),
     );
   }
 }
