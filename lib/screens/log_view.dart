@@ -112,6 +112,17 @@ List<_Entry> _parse(List<String> lines, Map<String, String> nameMap) {
       out.add(_Entry(time, _Kind.service, 'Watching stopped'));
     } else if (msg == 'service alive') {
       out.add(_Entry(time, _Kind.service, 'Service alive'));
+    } else if (msg.startsWith('watch ')) {
+      final parts = msg.split(' ');
+      final arrived = parts[1] == 'arrived';
+      final label = nameMap[parts.sublist(2).join(' ')] ?? 'a deleted place';
+      out.add(
+        _Entry(
+          time,
+          arrived ? _Kind.arrived : _Kind.left,
+          arrived ? 'Arrived at $label (watching)' : 'Left $label (watching)',
+        ),
+      );
     } else {
       final ev = _eventRe.firstMatch(msg);
       if (ev != null) {

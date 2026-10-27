@@ -12,6 +12,7 @@ import 'screens/log_view.dart';
 import 'data/database.dart';
 import 'screens/home_shell.dart';
 import 'theme.dart';
+import 'logic/presence_tracker.dart';
 
 Future<void> _log(String line) async {
   try {
@@ -31,6 +32,7 @@ void startCallback() {
 
 class WatchHandler extends TaskHandler {
   AppDatabase? _db;
+  final _tracker = PresenceTracker();
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
@@ -48,7 +50,9 @@ class WatchHandler extends TaskHandler {
         ),
       );
       await _log('pos acc ${pos.accuracy.round()}m');
+
       final places = await _db!.allPlaces();
+      final readings = <PlaceReading>[];
       for (final p in places) {
         final d = Geolocator.distanceBetween(
           pos.latitude,
@@ -56,10 +60,33 @@ class WatchHandler extends TaskHandler {
           p.latitude,
           p.longitude,
         );
+        readings.add(PlaceReading(p.id, d, p.radiusMeters));
         final inside = d <= p.radiusMeters;
         await _log(
           'dist ${p.name} ${d.round()}m ${inside ? "inside" : "outside"}',
         );
+      }
+
+      _tracker.retain({for (final p in places) p.id});
+      final byId = {for (final p in places) p.id: p};
+      try {
+        for (final e in _tracker.update(readings)) {
+          final p = byId[e.placeId];
+          if (p == null) continue;
+          await _log('watch ${e.arrived ? "arrived" : "left"} ${p.id}');
+          if (e.arrived && !p.onArrive) continue;
+          if (!e.arrived && !p.onLeave) continue;
+          final text = e.arrived
+              ? buildAlertText(await _db!.remindersFor(p.id))
+              : const AlertText('', <String>[]);
+          await showAlert(
+            e.arrived ? 'Arrived at ${p.name}' : 'Left ${p.name}',
+            text,
+            id: p.id.hashCode & 0x7fffffff,
+          );
+        }
+      } catch (e) {
+        await _log('alert failed: $e');
       }
     } catch (e) {
       await _log('pos failed: $e');
