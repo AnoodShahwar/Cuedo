@@ -13,6 +13,7 @@ import 'data/database.dart';
 import 'screens/home_shell.dart';
 import 'theme.dart';
 import 'logic/presence_tracker.dart';
+import 'watch_control.dart';
 
 Future<void> _log(String line) async {
   try {
@@ -230,6 +231,7 @@ Future<void> main() async {
     // A failed repair must never stop the app from opening.
   }
   runApp(const CuedoApp());
+  WatchControl.ensureRunning();
 }
 
 class CuedoApp extends StatelessWidget {

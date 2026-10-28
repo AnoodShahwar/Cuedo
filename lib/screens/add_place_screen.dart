@@ -9,6 +9,7 @@ import 'package:native_geofence/native_geofence.dart';
 import '../data/database.dart';
 import '../main.dart' show geofenceTriggered;
 import '../theme.dart';
+import '../watch_control.dart';
 
 class AddPlaceScreen extends StatefulWidget {
   const AddPlaceScreen({super.key});
@@ -128,6 +129,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
         ),
         geofenceTriggered,
       );
+      WatchControl.ensureRunning();
       if (mounted) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _saving = false);

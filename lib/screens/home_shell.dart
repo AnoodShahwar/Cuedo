@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../watch_control.dart';
 import 'activity_screen.dart';
 import 'places_screen.dart';
 import 'settings_screen.dart';
@@ -11,10 +12,27 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
 
   static const _pages = [PlacesScreen(), ActivityScreen(), SettingsScreen()];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) WatchControl.ensureRunning();
+  }
 
   @override
   Widget build(BuildContext context) {
