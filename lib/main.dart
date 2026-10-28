@@ -437,25 +437,6 @@ class _PermissionScreenState extends State<PermissionScreen>
     setState(() => _serviceRunning = running);
   }
 
-  Future<void> _startWatching() async {
-    await FlutterForegroundTask.startService(
-      serviceId: 256,
-      serviceTypes: [ForegroundServiceTypes.location],
-      notificationTitle: 'Cuedo is watching your places',
-      notificationText: 'Tap to open Cuedo',
-      callback: startCallback,
-    );
-    await Future.delayed(const Duration(milliseconds: 500));
-    await _refreshService();
-  }
-
-  Future<void> _stopWatching() async {
-    await FlutterForegroundTask.stopService();
-    await Future.delayed(const Duration(milliseconds: 500));
-    await _refreshService();
-    await _loadLog();
-  }
-
   // ---- log ----
 
   Future<File> _logFile() async {
@@ -601,23 +582,10 @@ class _PermissionScreenState extends State<PermissionScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _serviceRunning ? null : _startWatching,
-                      child: const Text('Start'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _serviceRunning ? _stopWatching : null,
-                      child: const Text('Stop'),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 8),
+              const Text(
+                'Turn this on or off in Settings.',
+                style: TextStyle(fontSize: 13, color: cuedoMuted),
               ),
             ],
           ),
