@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 import '../app_status.dart';
-import '../main.dart' show PermissionScreen, startCallback;
+import '../main.dart' show PermissionScreen;
 import '../theme.dart';
 import 'setup_screen.dart';
+import '../watch_control.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -231,16 +231,11 @@ class _WatchRow extends StatelessWidget {
       );
       return;
     }
+    await WatchControl.setEnabled(on);
     if (on) {
-      await FlutterForegroundTask.startService(
-        serviceId: 256,
-        serviceTypes: [ForegroundServiceTypes.location],
-        notificationTitle: 'Cuedo is watching your places',
-        notificationText: 'Tap to open Cuedo',
-        callback: startCallback,
-      );
+      await WatchControl.start();
     } else {
-      await FlutterForegroundTask.stopService();
+      await WatchControl.stop();
     }
     await Future.delayed(const Duration(milliseconds: 500));
     await refresh();
@@ -256,7 +251,7 @@ class _WatchRow extends StatelessWidget {
       ),
       subtitle: const Text(
         'Checks your location every minute so alerts are not missed. '
-        'Shows a notification. Stops if the phone restarts.',
+        'Shows a notification.',
       ),
       trailing: Switch(value: running, onChanged: (v) => _toggle(context, v)),
     );
