@@ -216,6 +216,7 @@ Future<void> main() async {
     iosNotificationOptions: const IOSNotificationOptions(),
     foregroundTaskOptions: ForegroundTaskOptions(
       eventAction: ForegroundTaskEventAction.repeat(60000),
+      autoRunOnBoot: true,
       allowWakeLock: true,
       allowWifiLock: false,
     ),
@@ -285,8 +286,6 @@ class _PermissionScreenState extends State<PermissionScreen>
 
   List<String> _logLines = [];
   String _filter = 'events';
-
-  static const _amber = Color(0xFFE9A23B);
 
   @override
   void initState() {
@@ -480,7 +479,7 @@ class _PermissionScreenState extends State<PermissionScreen>
     }
 
     final out = _logLines.where(keep).toList().reversed.toList();
-    return out.length > 200 ? out.sublist(0, 200) : out;
+    return out.length > 2000 ? out.sublist(0, 2000) : out;
   }
 
   // Summary of the most recent watching session only.
@@ -512,18 +511,6 @@ class _PermissionScreenState extends State<PermissionScreen>
   String _fmt(Duration d) {
     if (d.inMinutes >= 60) return '${d.inHours} h ${d.inMinutes % 60} m';
     return '${d.inMinutes} min';
-  }
-
-  String _pretty(String l) {
-    if (l.length < 28 || l[4] != '-') return l;
-    return '${l.substring(11, 19)}  ${l.substring(27)}';
-  }
-
-  Color _lineColor(String l) {
-    if (l.contains(' enter ')) return cuedoTeal;
-    if (l.contains(' exit ')) return _amber;
-    if (l.contains('failed')) return Theme.of(context).colorScheme.error;
-    return cuedoMuted;
   }
 
   // ---- screen ----
