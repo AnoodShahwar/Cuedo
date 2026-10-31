@@ -1,45 +1,67 @@
 import 'package:flutter/material.dart';
 
+import '../app_status.dart';
 import '../data/database.dart';
 import '../theme.dart';
 import 'add_place_screen.dart';
 import 'place_detail_screen.dart';
+import 'setup_screen.dart';
 
 class PlacesScreen extends StatelessWidget {
-  const PlacesScreen({super.key});
+  /// Changes when the tab is opened, so the status warning reloads.
+  final int tick;
+  const PlacesScreen({super.key, this.tick = 0});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Places')),
-      body: StreamBuilder<List<PlaceRow>>(
-        stream: db.watchPlaces(),
-        builder: (context, snapshot) {
-          final places = snapshot.data ?? [];
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 96),
-            children: [
-              _StatusCard(count: places.length),
-              if (places.isEmpty)
-                const _EmptyState()
-              else ...[
-                const SizedBox(height: 24),
-                const Text(
-                  'YOUR PLACES',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                    color: cuedoMuted,
+      body: StatusBuilder(
+        refreshKey: tick,
+        builder: (context, status, refresh) {
+          return StreamBuilder<List<PlaceRow>>(
+            stream: db.watchPlaces(),
+            builder: (context, snapshot) {
+              final places = snapshot.data ?? [];
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 96),
+                children: [
+                  if (status != null && !status.allGood) ...[
+                    _Warning(
+                      status: status,
+                      onFix: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const SetupScreen()),
+                      ).then((_) => refresh()),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  _StatusCard(
+                    count: places.length,
+                    watching: status?.watching ?? false,
                   ),
-                ),
-                const SizedBox(height: 10),
-                for (final p in places) ...[
-                  _PlaceCard(place: p),
-                  const SizedBox(height: 10),
+                  if (places.isEmpty)
+                    const _EmptyState()
+                  else ...[
+                    const SizedBox(height: 24),
+                    const Text(
+                      'YOUR PLACES',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: cuedoMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final p in places) ...[
+                      _PlaceCard(place: p),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
                 ],
-              ],
-            ],
+              );
+            },
           );
         },
       ),
@@ -58,12 +80,77 @@ class PlacesScreen extends StatelessWidget {
   }
 }
 
-class _StatusCard extends StatelessWidget {
-  final int count;
-  const _StatusCard({required this.count});
+class _Warning extends StatelessWidget {
+  final AppStatus status;
+  final VoidCallback onFix;
+  const _Warning({required this.status, required this.onFix});
 
   @override
   Widget build(BuildContext context) {
+    final serious = !status.alertsPossible;
+    final String title;
+    final String body;
+    if (!status.location) {
+      title = 'Alerts are off';
+      body = 'Location is not allowed.';
+    } else if (!status.locationAlways) {
+      title = 'Alerts are off';
+      body = 'Location is only allowed while the app is open.';
+    } else if (!status.notifications) {
+      title = 'Alerts are off';
+      body = 'Notifications are switched off.';
+    } else if (!status.gpsOn) {
+      title = 'Alerts are off';
+      body = 'The phone\'s location is switched off.';
+    } else {
+      title = 'Alerts may be late';
+      body = 'Battery is restricted for Cuedo.';
+    }
+    final color = serious ? cuedoDanger : cuedoAccent;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: serious ? const Color(0xFF2B1618) : cuedoAccentTint,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: cuedoInk,
+                  ),
+                ),
+                Text(
+                  body,
+                  style: const TextStyle(fontSize: 13, color: cuedoMuted),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onFix, child: const Text('Fix')),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  final int count;
+  final bool watching;
+  const _StatusCard({required this.count, required this.watching});
+
+  @override
+  Widget build(BuildContext context) {
+    final active = count > 0 && watching;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -77,7 +164,7 @@ class _StatusCard extends StatelessWidget {
             width: 10,
             height: 10,
             decoration: BoxDecoration(
-              color: count == 0 ? cuedoMuted : cuedoOk,
+              color: active ? cuedoOk : cuedoMuted,
               shape: BoxShape.circle,
             ),
           ),
@@ -87,16 +174,21 @@ class _StatusCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  count == 1 ? 'Watching 1 place' : 'Watching $count places',
+                  count == 1 ? '1 place saved' : '$count places saved',
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     color: cuedoInk,
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
-                  'Alerts when you arrive or leave',
-                  style: TextStyle(fontSize: 13, color: cuedoMuted),
+                Text(
+                  active
+                      ? 'Watching: alerts when you arrive or leave'
+                      : count == 0
+                      ? 'Add a place to start'
+                      : 'Backup watching is off. Turn on Keep Cuedo '
+                            'running in Settings.',
+                  style: const TextStyle(fontSize: 13, color: cuedoMuted),
                 ),
               ],
             ),

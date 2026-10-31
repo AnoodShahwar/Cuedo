@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 /// A snapshot of everything Cuedo needs from the phone.
 class AppStatus {
@@ -83,9 +83,11 @@ class AppActions {
   }
 }
 
-/// Re-reads the status when the screen opens and whenever you come back
-/// to the app, then hands it to [builder]. The status is null at first.
+/// Re-reads the status when the screen opens, whenever you come back to the
+/// app, and whenever [refreshKey] changes. Hands it to [builder].
+/// The status is null at first.
 class StatusBuilder extends StatefulWidget {
+  final Object? refreshKey;
   final Widget Function(
     BuildContext context,
     AppStatus? status,
@@ -93,7 +95,7 @@ class StatusBuilder extends StatefulWidget {
   )
   builder;
 
-  const StatusBuilder({super.key, required this.builder});
+  const StatusBuilder({super.key, this.refreshKey, required this.builder});
 
   @override
   State<StatusBuilder> createState() => _StatusBuilderState();
@@ -108,6 +110,12 @@ class _StatusBuilderState extends State<StatusBuilder>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant StatusBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshKey != widget.refreshKey) _refresh();
   }
 
   @override

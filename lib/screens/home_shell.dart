@@ -15,7 +15,9 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
 
-  static const _pages = [PlacesScreen(), ActivityScreen(), SettingsScreen()];
+  /// Bumped whenever a tab is opened or the app is resumed, so the tabs
+  /// that show live information reload it.
+  int _tick = 0;
 
   @override
   void initState() {
@@ -31,16 +33,29 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) WatchControl.ensureRunning();
+    if (state == AppLifecycleState.resumed) {
+      WatchControl.ensureRunning();
+      setState(() => _tick++);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          PlacesScreen(tick: _tick),
+          ActivityScreen(tick: _tick),
+          const SettingsScreen(),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) => setState(() {
+          _index = i;
+          _tick++;
+        }),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.place_outlined),
