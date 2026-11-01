@@ -54,6 +54,9 @@ class AppDatabase extends _$AppDatabase {
   Future<PlaceRow?> placeById(String id) =>
       (select(places)..where((t) => t.id.equals(id))).getSingleOrNull();
 
+  Stream<PlaceRow?> watchPlace(String id) =>
+      (select(places)..where((t) => t.id.equals(id))).watchSingleOrNull();
+
   Future<String?> placeName(String id) async {
     final row = await placeById(id);
     return row?.name;

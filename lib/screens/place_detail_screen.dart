@@ -24,8 +24,7 @@ class PlaceDetailScreen extends StatefulWidget {
 class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
   final _controller = TextEditingController();
   bool _isNote = false;
-  late Future<PlaceRow?> _place;
-  late String _name;
+  late final Stream<PlaceRow?> _placeStream = db.watchPlace(widget.placeId);
 
   static const _label = TextStyle(
     fontSize: 12,
@@ -33,13 +32,6 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
     letterSpacing: 0.8,
     color: cuedoMuted,
   );
-
-  @override
-  void initState() {
-    super.initState();
-    _name = widget.name;
-    _place = db.placeById(widget.placeId);
-  }
 
   @override
   void dispose() {
@@ -54,27 +46,25 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
     _controller.clear();
   }
 
-  Future<void> _edit() async {
-    final p = await _place;
-    if (p == null || !mounted) return;
+  Future<void> _edit(PlaceRow place) async {
     final saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => EditPlaceScreen(place: p)),
+      MaterialPageRoute(builder: (_) => EditPlaceScreen(place: place)),
     );
-    if (saved != true || !mounted) return;
-    final fresh = db.placeById(widget.placeId);
-    setState(() => _place = fresh);
-    final f = await fresh;
-    if (f != null && mounted) setState(() => _name = f.name);
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Changes saved')));
+    }
   }
 
-  Future<void> _confirmDelete() async {
+  Future<void> _confirmDelete(String name) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete this place?'),
         content: Text(
-          '$_name and its reminders will be removed, and Cuedo will stop watching it.',
+          '$name and its reminders will be removed, and Cuedo will stop watching it.',
         ),
         actions: [
           TextButton(
@@ -217,178 +207,188 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_name),
-        actions: [
-          IconButton(
-            tooltip: 'Edit place',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: _edit,
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: StreamBuilder<List<ReminderRow>>(
-        stream: db.watchReminders(widget.placeId),
-        builder: (context, snapshot) {
-          final all = snapshot.data ?? [];
-          final items = all.where((r) => !r.isNote).toList();
-          final doneCount = items.where((r) => r.done).length;
+    return StreamBuilder<PlaceRow?>(
+      stream: _placeStream,
+      builder: (context, placeSnap) {
+        final place = placeSnap.data;
+        final name = place?.name ?? widget.name;
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-            children: [
-              FutureBuilder<PlaceRow?>(
-                future: _place,
-                builder: (context, snap) {
-                  final p = snap.data;
-                  if (p == null) return const SizedBox(height: 130);
-                  final when = p.onArrive && p.onLeave
-                      ? 'Arrive and leave'
-                      : p.onArrive
-                      ? 'Arrive only'
-                      : 'Leave only';
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(name),
+            actions: [
+              IconButton(
+                tooltip: 'Edit place',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: place == null ? null : () => _edit(place),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          body: StreamBuilder<List<ReminderRow>>(
+            stream: db.watchReminders(widget.placeId),
+            builder: (context, snapshot) {
+              final all = snapshot.data ?? [];
+              final items = all.where((r) => !r.isNote).toList();
+              final doneCount = items.where((r) => r.done).length;
+              final when = place == null
+                  ? ''
+                  : place.onArrive && place.onLeave
+                  ? 'Arrive and leave'
+                  : place.onArrive
+                  ? 'Arrive only'
+                  : 'Leave only';
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                children: [
+                  if (place == null)
+                    const SizedBox(height: 130)
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _mapHeader(place),
+                        const SizedBox(height: 10),
+                        Text(
+                          '$when · ${place.radiusMeters.round()} m',
+                          style: const TextStyle(color: cuedoMuted),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 22),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _mapHeader(p),
-                      const SizedBox(height: 10),
-                      Text(
-                        '$when · ${p.radiusMeters.round()} m',
-                        style: const TextStyle(color: cuedoMuted),
+                      const Text('REMINDERS', style: _label),
+                      if (items.isNotEmpty)
+                        Text(
+                          '$doneCount of ${items.length} done',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: cuedoMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (all.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'Nothing yet. Add an item to buy or do, or a note to see on arrival.',
+                        style: TextStyle(color: cuedoMuted),
+                      ),
+                    ),
+                  for (final r in all) _reminderRow(r),
+                  if (doneCount > 0)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => db.clearDone(widget.placeId),
+                        child: const Text('Clear ticked items'),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Item')),
+                      ButtonSegment(value: true, label: Text('Note')),
+                    ],
+                    selected: {_isNote},
+                    onSelectionChanged: (s) =>
+                        setState(() => _isNote = s.first),
+                    style: SegmentedButton.styleFrom(
+                      backgroundColor: cuedoRaised,
+                      foregroundColor: cuedoMuted,
+                      selectedBackgroundColor: cuedoAccent,
+                      selectedForegroundColor: cuedoOnAccent,
+                      side: BorderSide.none,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          textCapitalization: TextCapitalization.sentences,
+                          onSubmitted: (_) => _add(),
+                          decoration: InputDecoration(
+                            hintText: _isNote ? 'Add a note' : 'Add an item',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      IconButton.filled(
+                        onPressed: _add,
+                        icon: const Icon(Icons.add),
+                        style: IconButton.styleFrom(
+                          backgroundColor: cuedoAccent,
+                          foregroundColor: cuedoOnAccent,
+                          fixedSize: const Size(52, 52),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
                       ),
                     ],
-                  );
-                },
-              ),
-              const SizedBox(height: 22),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('REMINDERS', style: _label),
-                  if (items.isNotEmpty)
-                    Text(
-                      '$doneCount of ${items.length} done',
-                      style: const TextStyle(fontSize: 13, color: cuedoMuted),
+                  ),
+                  const SizedBox(height: 28),
+                  const Text('WHAT YOU WILL SEE', style: _label),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cuedoRaised,
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (all.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'Nothing yet. Add an item to buy or do, or a note to see on arrival.',
-                    style: TextStyle(color: cuedoMuted),
-                  ),
-                ),
-              for (final r in all) _reminderRow(r),
-              if (doneCount > 0)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => db.clearDone(widget.placeId),
-                    child: const Text('Clear ticked items'),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Item')),
-                  ButtonSegment(value: true, label: Text('Note')),
-                ],
-                selected: {_isNote},
-                onSelectionChanged: (s) => setState(() => _isNote = s.first),
-                style: SegmentedButton.styleFrom(
-                  backgroundColor: cuedoRaised,
-                  foregroundColor: cuedoMuted,
-                  selectedBackgroundColor: cuedoAccent,
-                  selectedForegroundColor: cuedoOnAccent,
-                  side: BorderSide.none,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      textCapitalization: TextCapitalization.sentences,
-                      onSubmitted: (_) => _add(),
-                      decoration: InputDecoration(
-                        hintText: _isNote ? 'Add a note' : 'Add an item',
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Cuedo  ·  now',
+                          style: TextStyle(fontSize: 12, color: cuedoMuted),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Arrived at $name',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: cuedoInk,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _previewBody(all),
+                          style: const TextStyle(color: Color(0xFFC4CCDB)),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  IconButton.filled(
-                    onPressed: _add,
-                    icon: const Icon(Icons.add),
-                    style: IconButton.styleFrom(
-                      backgroundColor: cuedoAccent,
-                      foregroundColor: cuedoOnAccent,
-                      fixedSize: const Size(52, 52),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () =>
+                          showAlert('Arrived at $name', buildAlertText(all)),
+                      child: const Text('Send me this now'),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _confirmDelete(name),
+                      style: TextButton.styleFrom(foregroundColor: cuedoDanger),
+                      child: const Text('Delete place'),
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 28),
-              const Text('WHAT YOU WILL SEE', style: _label),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cuedoRaised,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Cuedo  ·  now',
-                      style: TextStyle(fontSize: 12, color: cuedoMuted),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Arrived at $_name',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: cuedoInk,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _previewBody(all),
-                      style: const TextStyle(color: Color(0xFFC4CCDB)),
-                    ),
-                  ],
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () =>
-                      showAlert('Arrived at $_name', buildAlertText(all)),
-                  child: const Text('Send me this now'),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Center(
-                child: TextButton(
-                  onPressed: _confirmDelete,
-                  style: TextButton.styleFrom(foregroundColor: cuedoDanger),
-                  child: const Text('Delete place'),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
