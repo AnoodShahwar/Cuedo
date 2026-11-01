@@ -62,6 +62,21 @@ class AppDatabase extends _$AppDatabase {
   Future<void> savePlace(PlacesCompanion entry) =>
       into(places).insertOnConflictUpdate(entry);
 
+  Future<void> updatePlace(
+    String id, {
+    required String name,
+    required double radiusMeters,
+    required bool onArrive,
+    required bool onLeave,
+  }) => (update(places)..where((t) => t.id.equals(id))).write(
+    PlacesCompanion(
+      name: Value(name),
+      radiusMeters: Value(radiusMeters),
+      onArrive: Value(onArrive),
+      onLeave: Value(onLeave),
+    ),
+  );
+
   Future<void> deletePlace(String id) async {
     await (delete(reminders)..where((t) => t.placeId.equals(id))).go();
     await (delete(places)..where((t) => t.id.equals(id))).go();

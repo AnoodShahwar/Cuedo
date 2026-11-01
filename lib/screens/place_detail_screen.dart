@@ -6,6 +6,7 @@ import 'package:native_geofence/native_geofence.dart';
 import '../data/database.dart';
 import '../main.dart' show showAlert, buildAlertText;
 import '../theme.dart';
+import 'edit_place_screen.dart';
 
 class PlaceDetailScreen extends StatefulWidget {
   final String placeId;
@@ -23,7 +24,8 @@ class PlaceDetailScreen extends StatefulWidget {
 class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
   final _controller = TextEditingController();
   bool _isNote = false;
-  late final Future<PlaceRow?> _place = db.placeById(widget.placeId);
+  late Future<PlaceRow?> _place;
+  late String _name;
 
   static const _label = TextStyle(
     fontSize: 12,
@@ -31,6 +33,13 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
     letterSpacing: 0.8,
     color: cuedoMuted,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _name = widget.name;
+    _place = db.placeById(widget.placeId);
+  }
 
   @override
   void dispose() {
@@ -45,13 +54,27 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
     _controller.clear();
   }
 
+  Future<void> _edit() async {
+    final p = await _place;
+    if (p == null || !mounted) return;
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => EditPlaceScreen(place: p)),
+    );
+    if (saved != true || !mounted) return;
+    final fresh = db.placeById(widget.placeId);
+    setState(() => _place = fresh);
+    final f = await fresh;
+    if (f != null && mounted) setState(() => _name = f.name);
+  }
+
   Future<void> _confirmDelete() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete this place?'),
         content: Text(
-          '${widget.name} and its reminders will be removed, and Cuedo will stop watching it.',
+          '$_name and its reminders will be removed, and Cuedo will stop watching it.',
         ),
         actions: [
           TextButton(
@@ -195,7 +218,17 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.name)),
+      appBar: AppBar(
+        title: Text(_name),
+        actions: [
+          IconButton(
+            tooltip: 'Edit place',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: _edit,
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: StreamBuilder<List<ReminderRow>>(
         stream: db.watchReminders(widget.placeId),
         builder: (context, snapshot) {
@@ -322,7 +355,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Arrived at ${widget.name}',
+                      'Arrived at $_name',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: cuedoInk,
@@ -339,10 +372,8 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
-                  onPressed: () => showAlert(
-                    'Arrived at ${widget.name}',
-                    buildAlertText(all),
-                  ),
+                  onPressed: () =>
+                      showAlert('Arrived at $_name', buildAlertText(all)),
                   child: const Text('Send me this now'),
                 ),
               ),
