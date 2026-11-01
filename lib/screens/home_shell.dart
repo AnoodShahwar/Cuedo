@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../watch_control.dart';
 import 'activity_screen.dart';
 import 'places_screen.dart';
 import 'settings_screen.dart';
+import 'setup_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -13,6 +15,8 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  static const _setupSeenKey = 'setup_seen';
+
   int _index = 0;
 
   /// Bumped whenever a tab is opened or the app is resumed, so the tabs
@@ -23,12 +27,27 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowSetup());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Opens Setup once, the first time the app is launched.
+  Future<void> _maybeShowSetup() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_setupSeenKey) ?? false) return;
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const SetupScreen()),
+    );
+    await prefs.setBool(_setupSeenKey, true);
+    WatchControl.ensureRunning();
+    if (mounted) setState(() => _tick++);
   }
 
   @override
