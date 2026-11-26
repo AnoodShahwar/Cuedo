@@ -6,8 +6,27 @@ import '../theme.dart';
 import 'setup_screen.dart';
 import '../watch_control.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  int _taps = 0;
+  bool _debugUnlocked = false;
+
+  void _onVersionTap() {
+    if (_debugUnlocked) return;
+    setState(() => _taps++);
+    if (_taps >= 7) {
+      setState(() => _debugUnlocked = true);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Debug tools unlocked')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,17 +116,32 @@ class SettingsScreen extends StatelessWidget {
                       MaterialPageRoute(builder: (_) => const SetupScreen()),
                     ).then((_) => refresh()),
                   ),
-                  _LinkRow(
-                    Icons.bug_report_outlined,
-                    'Debug tools',
-                    () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const PermissionScreen(),
-                      ),
-                    ).then((_) => refresh()),
-                  ),
+                  if (_debugUnlocked)
+                    _LinkRow(
+                      Icons.bug_report_outlined,
+                      'Debug tools',
+                      () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const PermissionScreen(),
+                        ),
+                      ).then((_) => refresh()),
+                    ),
                 ],
+              ),
+              const SizedBox(height: 24),
+              Center(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _onVersionTap,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'Cuedo · Version 1.0',
+                      style: TextStyle(fontSize: 13, color: cuedoMuted),
+                    ),
+                  ),
+                ),
               ),
             ],
           );
