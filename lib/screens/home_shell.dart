@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../theme.dart';
 import '../watch_control.dart';
 import 'activity_screen.dart';
 import 'places_screen.dart';
@@ -69,21 +70,80 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           const SettingsScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() {
+      bottomNavigationBar: _FloatingNav(
+        index: _index,
+        onTap: (i) => setState(() {
           _index = i;
           _tick++;
         }),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.place_outlined),
-            selectedIcon: Icon(Icons.place),
-            label: 'Places',
-          ),
-          NavigationDestination(icon: Icon(Icons.history), label: 'Activity'),
-          NavigationDestination(icon: Icon(Icons.tune), label: 'Settings'),
-        ],
+      ),
+    );
+  }
+}
+
+class _FloatingNav extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onTap;
+  const _FloatingNav({required this.index, required this.onTap});
+
+  static const _items = [
+    (Icons.place_outlined, Icons.place, 'Places'),
+    (Icons.history, Icons.history, 'Activity'),
+    (Icons.tune, Icons.tune, 'Settings'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      minimum: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: cuedoSurface,
+          borderRadius: BorderRadius.circular(36),
+          border: Border.all(color: cuedoBorder),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTap(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: i == index ? cuedoAccent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        i == index ? _items[i].$2 : _items[i].$1,
+                        color: i == index ? cuedoOnAccent : cuedoMuted,
+                      ),
+                      if (i == index) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          _items[i].$3,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: cuedoOnAccent,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
