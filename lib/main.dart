@@ -216,7 +216,6 @@ Future<void> main() async {
     iosNotificationOptions: const IOSNotificationOptions(),
     foregroundTaskOptions: ForegroundTaskOptions(
       eventAction: ForegroundTaskEventAction.repeat(60000),
-      autoRunOnBoot: true,
       allowWakeLock: true,
       allowWifiLock: false,
     ),
