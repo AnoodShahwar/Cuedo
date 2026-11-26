@@ -87,5 +87,31 @@ void main() {
       expect(t.update([r('shop', 520, 500)]), isEmpty); // inside the margin
       expect(t.update([r('shop', 520, 500)]), isEmpty);
     });
+
+    test('a restored state still catches a Left after a restart', () {
+      final before = PresenceTracker();
+      before.update([r('home', 50)]); // inside
+      final saved = before.snapshot();
+
+      final after = PresenceTracker(); // the service restarted
+      after.restore(saved);
+      expect(after.update([r('home', 500)]), isEmpty); // first far reading
+      final events = after.update([r('home', 500)]); // second confirms
+      expect(events.length, 1);
+      expect(events.first.arrived, isFalse);
+    });
+
+    test('restore does not overwrite what the tracker already knows', () {
+      final t = PresenceTracker();
+      t.update([r('home', 500)]); // outside
+      t.restore({'home': 'inside'});
+      expect(t.snapshot()['home'], 'outside');
+    });
+
+    test('restore ignores unknown values', () {
+      final t = PresenceTracker();
+      t.restore({'home': 'banana'});
+      expect(t.snapshot(), isEmpty);
+    });
   });
 }

@@ -64,4 +64,23 @@ class PresenceTracker {
     _state.removeWhere((id, _) => !placeIds.contains(id));
     _streak.removeWhere((id, _) => !placeIds.contains(id));
   }
+
+  /// The current state of every place, as plain text ("inside" / "outside"),
+  /// so it can be saved to a file.
+  Map<String, String> snapshot() => {
+    for (final e in _state.entries) e.key: e.value.name,
+  };
+
+  /// Load a saved snapshot. Places the tracker already knows are left alone,
+  /// and unknown values are ignored.
+  void restore(Map<String, String> saved) {
+    saved.forEach((id, value) {
+      if (_state.containsKey(id)) return;
+      if (value == Presence.inside.name) {
+        _state[id] = Presence.inside;
+      } else if (value == Presence.outside.name) {
+        _state[id] = Presence.outside;
+      }
+    });
+  }
 }
