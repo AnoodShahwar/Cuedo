@@ -4,7 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:native_geofence/native_geofence.dart';
 
 import '../data/database.dart';
-import '../main.dart' show showAlert, buildAlertText;
+import '../main.dart' show buildAlertText;
 import '../theme.dart';
 import 'edit_place_screen.dart';
 
@@ -367,15 +367,7 @@ class _PlaceDetailScreenState extends State<PlaceDetailScreen> {
                       ],
                     ),
                   ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () =>
-                          showAlert('Arrived at $name', buildAlertText(all)),
-                      child: const Text('Send me this now'),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 24),
                   Center(
                     child: TextButton(
                       onPressed: () => _confirmDelete(name),
