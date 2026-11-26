@@ -26,6 +26,45 @@ Future<void> _log(String line) async {
   } catch (_) {}
 }
 
+// If the same place and event was alerted within this time, skip the alert.
+const _dedupeWindow = Duration(minutes: 10);
+
+// Returns true if this alert should be shown (and notes it down).
+// Returns false if the same alert was shown recently.
+// The geofence and the watching service run in different isolates,
+// so the note is kept in a file that both can read.
+Future<bool> _claimAlert(String placeId, bool arrived) async {
+  try {
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File('${dir.path}/last_alerts.txt');
+    final key = '$placeId|${arrived ? "arrived" : "left"}';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final window = _dedupeWindow.inMilliseconds;
+
+    final recent = <String, int>{};
+    if (await file.exists()) {
+      for (final line in await file.readAsLines()) {
+        final parts = line.split('|');
+        if (parts.length != 3) continue;
+        final t = int.tryParse(parts[2]);
+        if (t == null || now - t >= window) continue;
+        recent['${parts[0]}|${parts[1]}'] = t;
+      }
+    }
+
+    if (recent.containsKey(key)) return false;
+
+    recent[key] = now;
+    await file.writeAsString(
+      recent.entries.map((e) => '${e.key}|${e.value}').join('\n'),
+    );
+    return true;
+  } catch (_) {
+    // If the check fails, show the alert. A duplicate is better than a miss.
+    return true;
+  }
+}
+
 @pragma('vm:entry-point')
 void startCallback() {
   FlutterForegroundTask.setTaskHandler(WatchHandler());
@@ -77,6 +116,12 @@ class WatchHandler extends TaskHandler {
           await _log('watch ${e.arrived ? "arrived" : "left"} ${p.id}');
           if (e.arrived && !p.onArrive) continue;
           if (!e.arrived && !p.onLeave) continue;
+          if (!await _claimAlert(p.id, e.arrived)) {
+            await _log(
+              'skipped duplicate ${e.arrived ? "arrived" : "left"} ${p.id}',
+            );
+            continue;
+          }
           final text = e.arrived
               ? buildAlertText(await _db!.remindersFor(p.id))
               : const AlertText('', <String>[]);
@@ -182,6 +227,10 @@ Future<void> geofenceTriggered(GeofenceCallbackParams params) async {
   var alertId = 1;
   if (params.geofences.isNotEmpty) {
     final id = params.geofences.first.id;
+    if (!await _claimAlert(id, arrived)) {
+      await _log('skipped duplicate ${arrived ? "arrived" : "left"} $id');
+      return;
+    }
     alertId = id.hashCode & 0x7fffffff;
     try {
       final database = AppDatabase();
