@@ -65,6 +65,49 @@ Future<bool> _claimAlert(String placeId, bool arrived) async {
   }
 }
 
+// A saved "inside / outside" note older than this is ignored.
+const _stateMaxAge = Duration(hours: 1);
+
+Future<File> _stateFile() async {
+  final dir = await getApplicationDocumentsDirectory();
+  return File('${dir.path}/tracker_state.txt');
+}
+
+// First line: time saved. Other lines: "placeId|inside" or "placeId|outside".
+Future<void> _saveTrackerState(Map<String, String> state) async {
+  try {
+    final file = await _stateFile();
+    final lines = <String>[
+      '${DateTime.now().millisecondsSinceEpoch}',
+      for (final e in state.entries) '${e.key}|${e.value}',
+    ];
+    await file.writeAsString(lines.join('\n'));
+  } catch (_) {}
+}
+
+// Returns the saved state, or an empty map if there is none or it is too old.
+Future<Map<String, String>> _loadTrackerState() async {
+  try {
+    final file = await _stateFile();
+    if (!await file.exists()) return {};
+    final lines = await file.readAsLines();
+    if (lines.isEmpty) return {};
+    final savedAt = int.tryParse(lines.first);
+    if (savedAt == null) return {};
+    final age = DateTime.now().millisecondsSinceEpoch - savedAt;
+    if (age > _stateMaxAge.inMilliseconds) return {};
+    final out = <String, String>{};
+    for (final l in lines.skip(1)) {
+      final parts = l.split('|');
+      if (parts.length != 2) continue;
+      out[parts[0]] = parts[1];
+    }
+    return out;
+  } catch (_) {
+    return {};
+  }
+}
+
 @pragma('vm:entry-point')
 void startCallback() {
   FlutterForegroundTask.setTaskHandler(WatchHandler());
@@ -78,6 +121,9 @@ class WatchHandler extends TaskHandler {
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     _db = AppDatabase();
     await _log('service started');
+    final saved = await _loadTrackerState();
+    _tracker.restore(saved);
+    await _log('restored ${saved.length} place states');
   }
 
   @override
@@ -109,8 +155,10 @@ class WatchHandler extends TaskHandler {
 
       _tracker.retain({for (final p in places) p.id});
       final byId = {for (final p in places) p.id: p};
+      final events = _tracker.update(readings);
+      await _saveTrackerState(_tracker.snapshot());
       try {
-        for (final e in _tracker.update(readings)) {
+        for (final e in events) {
           final p = byId[e.placeId];
           if (p == null) continue;
           await _log('watch ${e.arrived ? "arrived" : "left"} ${p.id}');
