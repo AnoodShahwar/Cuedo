@@ -8,6 +8,7 @@ import 'package:native_geofence/native_geofence.dart';
 
 import '../data/database.dart';
 import '../main.dart' show geofenceTriggered;
+import '../place_style.dart';
 import '../theme.dart';
 import '../watch_control.dart';
 
@@ -22,6 +23,8 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   double _radius = 100;
   bool _onArrive = true;
   bool _onLeave = true;
+  int _icon = 0;
+  int _color = 0;
   final _nameController = TextEditingController();
   bool _saving = false;
   final _mapController = MapController();
@@ -107,6 +110,8 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
           radiusMeters: Value(_radius),
           onArrive: Value(_onArrive),
           onLeave: Value(_onLeave),
+          iconIndex: Value(_icon),
+          colorIndex: Value(_color),
         ),
       );
       await NativeGeofenceManager.instance.createGeofence(
@@ -186,6 +191,55 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
     );
   }
 
+  Widget _iconPicker() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (var i = 0; i < cuedoPlaceIcons.length; i++)
+          GestureDetector(
+            onTap: () => setState(() => _icon = i),
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: i == _icon ? placeColor(_color) : cuedoRaised,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                cuedoPlaceIcons[i],
+                color: i == _icon ? cuedoTileInk : cuedoMuted,
+                size: 24,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _colorPicker() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (var i = 0; i < cuedoTileColors.length; i++)
+          GestureDetector(
+            onTap: () => setState(() => _color = i),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: cuedoTileColors[i],
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: i == _color ? cuedoInk : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildSheet(ScrollController scroll) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     return Container(
@@ -212,7 +266,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF3A4357),
+                          color: const Color(0xFF4A4258),
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -240,6 +294,14 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
               onTap: () => _animateSheet(_maxExtent),
               decoration: const InputDecoration(hintText: 'Supermarket'),
             ),
+            const SizedBox(height: 18),
+            const Text('ICON', style: _label),
+            const SizedBox(height: 8),
+            _iconPicker(),
+            const SizedBox(height: 18),
+            const Text('COLOUR', style: _label),
+            const SizedBox(height: 8),
+            _colorPicker(),
             const SizedBox(height: 18),
             const Text('RADIUS', style: _label),
             const SizedBox(height: 8),
