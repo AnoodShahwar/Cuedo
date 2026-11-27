@@ -12,6 +12,8 @@ class Places extends Table {
   RealColumn get radiusMeters => real().withDefault(const Constant(150))();
   BoolColumn get onArrive => boolean().withDefault(const Constant(true))();
   BoolColumn get onLeave => boolean().withDefault(const Constant(true))();
+  IntColumn get iconIndex => integer().withDefault(const Constant(0))();
+  IntColumn get colorIndex => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -31,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'cuedo'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -42,6 +44,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await m.createTable(reminders);
+      }
+      if (from < 4) {
+        await m.addColumn(places, places.iconIndex);
+        await m.addColumn(places, places.colorIndex);
       }
     },
   );
@@ -71,12 +77,16 @@ class AppDatabase extends _$AppDatabase {
     required double radiusMeters,
     required bool onArrive,
     required bool onLeave,
+    int? iconIndex,
+    int? colorIndex,
   }) => (update(places)..where((t) => t.id.equals(id))).write(
     PlacesCompanion(
       name: Value(name),
       radiusMeters: Value(radiusMeters),
       onArrive: Value(onArrive),
       onLeave: Value(onLeave),
+      iconIndex: iconIndex == null ? const Value.absent() : Value(iconIndex),
+      colorIndex: colorIndex == null ? const Value.absent() : Value(colorIndex),
     ),
   );
 

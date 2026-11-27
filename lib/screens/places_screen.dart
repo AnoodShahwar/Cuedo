@@ -87,6 +87,7 @@ class PlacesScreen extends StatelessWidget {
                       crossAxisCount: 2,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 14,
+                      childAspectRatio: 0.85,
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       children: [
@@ -190,7 +191,7 @@ class _PlaceTile extends StatelessWidget {
                     place.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: cuedoHeadline(size: 20, color: cuedoTileInk),
+                    style: cuedoHeadline(size: 18, color: cuedoTileInk),
                   ),
                   const SizedBox(height: 2),
                   Text(

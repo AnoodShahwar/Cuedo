@@ -90,6 +90,30 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _iconIndexMeta = const VerificationMeta(
+    'iconIndex',
+  );
+  @override
+  late final GeneratedColumn<int> iconIndex = GeneratedColumn<int>(
+    'icon_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _colorIndexMeta = const VerificationMeta(
+    'colorIndex',
+  );
+  @override
+  late final GeneratedColumn<int> colorIndex = GeneratedColumn<int>(
+    'color_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -99,6 +123,8 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
     radiusMeters,
     onArrive,
     onLeave,
+    iconIndex,
+    colorIndex,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -162,6 +188,18 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
         onLeave.isAcceptableOrUnknown(data['on_leave']!, _onLeaveMeta),
       );
     }
+    if (data.containsKey('icon_index')) {
+      context.handle(
+        _iconIndexMeta,
+        iconIndex.isAcceptableOrUnknown(data['icon_index']!, _iconIndexMeta),
+      );
+    }
+    if (data.containsKey('color_index')) {
+      context.handle(
+        _colorIndexMeta,
+        colorIndex.isAcceptableOrUnknown(data['color_index']!, _colorIndexMeta),
+      );
+    }
     return context;
   }
 
@@ -199,6 +237,14 @@ class $PlacesTable extends Places with TableInfo<$PlacesTable, PlaceRow> {
         DriftSqlType.bool,
         data['${effectivePrefix}on_leave'],
       )!,
+      iconIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}icon_index'],
+      )!,
+      colorIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color_index'],
+      )!,
     );
   }
 
@@ -216,6 +262,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
   final double radiusMeters;
   final bool onArrive;
   final bool onLeave;
+  final int iconIndex;
+  final int colorIndex;
   const PlaceRow({
     required this.id,
     required this.name,
@@ -224,6 +272,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
     required this.radiusMeters,
     required this.onArrive,
     required this.onLeave,
+    required this.iconIndex,
+    required this.colorIndex,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -235,6 +285,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
     map['radius_meters'] = Variable<double>(radiusMeters);
     map['on_arrive'] = Variable<bool>(onArrive);
     map['on_leave'] = Variable<bool>(onLeave);
+    map['icon_index'] = Variable<int>(iconIndex);
+    map['color_index'] = Variable<int>(colorIndex);
     return map;
   }
 
@@ -247,6 +299,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
       radiusMeters: Value(radiusMeters),
       onArrive: Value(onArrive),
       onLeave: Value(onLeave),
+      iconIndex: Value(iconIndex),
+      colorIndex: Value(colorIndex),
     );
   }
 
@@ -263,6 +317,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
       radiusMeters: serializer.fromJson<double>(json['radiusMeters']),
       onArrive: serializer.fromJson<bool>(json['onArrive']),
       onLeave: serializer.fromJson<bool>(json['onLeave']),
+      iconIndex: serializer.fromJson<int>(json['iconIndex']),
+      colorIndex: serializer.fromJson<int>(json['colorIndex']),
     );
   }
   @override
@@ -276,6 +332,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
       'radiusMeters': serializer.toJson<double>(radiusMeters),
       'onArrive': serializer.toJson<bool>(onArrive),
       'onLeave': serializer.toJson<bool>(onLeave),
+      'iconIndex': serializer.toJson<int>(iconIndex),
+      'colorIndex': serializer.toJson<int>(colorIndex),
     };
   }
 
@@ -287,6 +345,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
     double? radiusMeters,
     bool? onArrive,
     bool? onLeave,
+    int? iconIndex,
+    int? colorIndex,
   }) => PlaceRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -295,6 +355,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
     radiusMeters: radiusMeters ?? this.radiusMeters,
     onArrive: onArrive ?? this.onArrive,
     onLeave: onLeave ?? this.onLeave,
+    iconIndex: iconIndex ?? this.iconIndex,
+    colorIndex: colorIndex ?? this.colorIndex,
   );
   PlaceRow copyWithCompanion(PlacesCompanion data) {
     return PlaceRow(
@@ -307,6 +369,10 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
           : this.radiusMeters,
       onArrive: data.onArrive.present ? data.onArrive.value : this.onArrive,
       onLeave: data.onLeave.present ? data.onLeave.value : this.onLeave,
+      iconIndex: data.iconIndex.present ? data.iconIndex.value : this.iconIndex,
+      colorIndex: data.colorIndex.present
+          ? data.colorIndex.value
+          : this.colorIndex,
     );
   }
 
@@ -319,7 +385,9 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
           ..write('longitude: $longitude, ')
           ..write('radiusMeters: $radiusMeters, ')
           ..write('onArrive: $onArrive, ')
-          ..write('onLeave: $onLeave')
+          ..write('onLeave: $onLeave, ')
+          ..write('iconIndex: $iconIndex, ')
+          ..write('colorIndex: $colorIndex')
           ..write(')'))
         .toString();
   }
@@ -333,6 +401,8 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
     radiusMeters,
     onArrive,
     onLeave,
+    iconIndex,
+    colorIndex,
   );
   @override
   bool operator ==(Object other) =>
@@ -344,7 +414,9 @@ class PlaceRow extends DataClass implements Insertable<PlaceRow> {
           other.longitude == this.longitude &&
           other.radiusMeters == this.radiusMeters &&
           other.onArrive == this.onArrive &&
-          other.onLeave == this.onLeave);
+          other.onLeave == this.onLeave &&
+          other.iconIndex == this.iconIndex &&
+          other.colorIndex == this.colorIndex);
 }
 
 class PlacesCompanion extends UpdateCompanion<PlaceRow> {
@@ -355,6 +427,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
   final Value<double> radiusMeters;
   final Value<bool> onArrive;
   final Value<bool> onLeave;
+  final Value<int> iconIndex;
+  final Value<int> colorIndex;
   final Value<int> rowid;
   const PlacesCompanion({
     this.id = const Value.absent(),
@@ -364,6 +438,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     this.radiusMeters = const Value.absent(),
     this.onArrive = const Value.absent(),
     this.onLeave = const Value.absent(),
+    this.iconIndex = const Value.absent(),
+    this.colorIndex = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PlacesCompanion.insert({
@@ -374,6 +450,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     this.radiusMeters = const Value.absent(),
     this.onArrive = const Value.absent(),
     this.onLeave = const Value.absent(),
+    this.iconIndex = const Value.absent(),
+    this.colorIndex = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -387,6 +465,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     Expression<double>? radiusMeters,
     Expression<bool>? onArrive,
     Expression<bool>? onLeave,
+    Expression<int>? iconIndex,
+    Expression<int>? colorIndex,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -397,6 +477,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
       if (radiusMeters != null) 'radius_meters': radiusMeters,
       if (onArrive != null) 'on_arrive': onArrive,
       if (onLeave != null) 'on_leave': onLeave,
+      if (iconIndex != null) 'icon_index': iconIndex,
+      if (colorIndex != null) 'color_index': colorIndex,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -409,6 +491,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     Value<double>? radiusMeters,
     Value<bool>? onArrive,
     Value<bool>? onLeave,
+    Value<int>? iconIndex,
+    Value<int>? colorIndex,
     Value<int>? rowid,
   }) {
     return PlacesCompanion(
@@ -419,6 +503,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
       radiusMeters: radiusMeters ?? this.radiusMeters,
       onArrive: onArrive ?? this.onArrive,
       onLeave: onLeave ?? this.onLeave,
+      iconIndex: iconIndex ?? this.iconIndex,
+      colorIndex: colorIndex ?? this.colorIndex,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -447,6 +533,12 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
     if (onLeave.present) {
       map['on_leave'] = Variable<bool>(onLeave.value);
     }
+    if (iconIndex.present) {
+      map['icon_index'] = Variable<int>(iconIndex.value);
+    }
+    if (colorIndex.present) {
+      map['color_index'] = Variable<int>(colorIndex.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -463,6 +555,8 @@ class PlacesCompanion extends UpdateCompanion<PlaceRow> {
           ..write('radiusMeters: $radiusMeters, ')
           ..write('onArrive: $onArrive, ')
           ..write('onLeave: $onLeave, ')
+          ..write('iconIndex: $iconIndex, ')
+          ..write('colorIndex: $colorIndex, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -832,6 +926,8 @@ typedef $$PlacesTableCreateCompanionBuilder =
       Value<double> radiusMeters,
       Value<bool> onArrive,
       Value<bool> onLeave,
+      Value<int> iconIndex,
+      Value<int> colorIndex,
       Value<int> rowid,
     });
 typedef $$PlacesTableUpdateCompanionBuilder =
@@ -843,6 +939,8 @@ typedef $$PlacesTableUpdateCompanionBuilder =
       Value<double> radiusMeters,
       Value<bool> onArrive,
       Value<bool> onLeave,
+      Value<int> iconIndex,
+      Value<int> colorIndex,
       Value<int> rowid,
     });
 
@@ -887,6 +985,16 @@ class $$PlacesTableFilterComposer
 
   ColumnFilters<bool> get onLeave => $composableBuilder(
     column: $table.onLeave,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get iconIndex => $composableBuilder(
+    column: $table.iconIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get colorIndex => $composableBuilder(
+    column: $table.colorIndex,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -934,6 +1042,16 @@ class $$PlacesTableOrderingComposer
     column: $table.onLeave,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get iconIndex => $composableBuilder(
+    column: $table.iconIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get colorIndex => $composableBuilder(
+    column: $table.colorIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PlacesTableAnnotationComposer
@@ -967,6 +1085,14 @@ class $$PlacesTableAnnotationComposer
 
   GeneratedColumn<bool> get onLeave =>
       $composableBuilder(column: $table.onLeave, builder: (column) => column);
+
+  GeneratedColumn<int> get iconIndex =>
+      $composableBuilder(column: $table.iconIndex, builder: (column) => column);
+
+  GeneratedColumn<int> get colorIndex => $composableBuilder(
+    column: $table.colorIndex,
+    builder: (column) => column,
+  );
 }
 
 class $$PlacesTableTableManager
@@ -1004,6 +1130,8 @@ class $$PlacesTableTableManager
                 Value<double> radiusMeters = const Value.absent(),
                 Value<bool> onArrive = const Value.absent(),
                 Value<bool> onLeave = const Value.absent(),
+                Value<int> iconIndex = const Value.absent(),
+                Value<int> colorIndex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlacesCompanion(
                 id: id,
@@ -1013,6 +1141,8 @@ class $$PlacesTableTableManager
                 radiusMeters: radiusMeters,
                 onArrive: onArrive,
                 onLeave: onLeave,
+                iconIndex: iconIndex,
+                colorIndex: colorIndex,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1024,6 +1154,8 @@ class $$PlacesTableTableManager
                 Value<double> radiusMeters = const Value.absent(),
                 Value<bool> onArrive = const Value.absent(),
                 Value<bool> onLeave = const Value.absent(),
+                Value<int> iconIndex = const Value.absent(),
+                Value<int> colorIndex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PlacesCompanion.insert(
                 id: id,
@@ -1033,6 +1165,8 @@ class $$PlacesTableTableManager
                 radiusMeters: radiusMeters,
                 onArrive: onArrive,
                 onLeave: onLeave,
+                iconIndex: iconIndex,
+                colorIndex: colorIndex,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
