@@ -2,20 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../app_status.dart';
 import '../data/database.dart';
+import '../place_style.dart';
 import '../theme.dart';
 import 'add_place_screen.dart';
 import 'place_detail_screen.dart';
 import 'setup_screen.dart';
-
-// Temporary: colour comes from the place id until places get a real colour
-// (step 9).
-Color _tileColor(String id) {
-  var sum = 0;
-  for (final c in id.codeUnits) {
-    sum += c;
-  }
-  return cuedoTileColors[sum % cuedoTileColors.length];
-}
 
 class PlacesScreen extends StatelessWidget {
   /// Changes when the tab is opened, so the status warning reloads.
@@ -158,7 +149,7 @@ class _PlaceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: _tileColor(place.id),
+      color: placeColor(place.colorIndex),
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
@@ -181,7 +172,11 @@ class _PlaceTile extends StatelessWidget {
                   color: cuedoTileInk.withValues(alpha: 0.14),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.place, color: cuedoTileInk, size: 22),
+                child: Icon(
+                  placeIcon(place.iconIndex),
+                  color: cuedoTileInk,
+                  size: 22,
+                ),
               ),
               const Spacer(),
               Flexible(

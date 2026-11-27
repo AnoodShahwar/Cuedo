@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/database.dart';
 import '../geofence_helper.dart';
+import '../place_style.dart';
 import '../theme.dart';
 
 class EditPlaceScreen extends StatefulWidget {
@@ -17,6 +18,8 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
   late double _radius;
   late bool _onArrive;
   late bool _onLeave;
+  late int _icon;
+  late int _color;
   bool _saving = false;
 
   static const _label = TextStyle(
@@ -33,6 +36,8 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
     _radius = widget.place.radiusMeters;
     _onArrive = widget.place.onArrive;
     _onLeave = widget.place.onLeave;
+    _icon = widget.place.iconIndex;
+    _color = widget.place.colorIndex;
   }
 
   @override
@@ -58,6 +63,8 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
         radiusMeters: _radius,
         onArrive: _onArrive,
         onLeave: _onLeave,
+        iconIndex: _icon,
+        colorIndex: _color,
       );
       try {
         await registerPlaceGeofence(
@@ -83,6 +90,55 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
     }
   }
 
+  Widget _iconPicker() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (var i = 0; i < cuedoPlaceIcons.length; i++)
+          GestureDetector(
+            onTap: () => setState(() => _icon = i),
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: i == _icon ? placeColor(_color) : cuedoRaised,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                cuedoPlaceIcons[i],
+                color: i == _icon ? cuedoTileInk : cuedoMuted,
+                size: 24,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _colorPicker() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (var i = 0; i < cuedoTileColors.length; i++)
+          GestureDetector(
+            onTap: () => setState(() => _color = i),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: cuedoTileColors[i],
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: i == _color ? cuedoInk : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Keep the place's current radius available, even if it isn't one of
@@ -101,6 +157,14 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
             controller: _name,
             textCapitalization: TextCapitalization.sentences,
           ),
+          const SizedBox(height: 22),
+          const Text('ICON', style: _label),
+          const SizedBox(height: 8),
+          _iconPicker(),
+          const SizedBox(height: 22),
+          const Text('COLOUR', style: _label),
+          const SizedBox(height: 8),
+          _colorPicker(),
           const SizedBox(height: 22),
           const Text('RADIUS', style: _label),
           const SizedBox(height: 8),
