@@ -87,7 +87,7 @@ class PlacesScreen extends StatelessWidget {
                       crossAxisCount: 2,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 14,
-                      childAspectRatio: 0.85,
+                      childAspectRatio: 1.0,
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       children: [
@@ -170,39 +170,38 @@ class _PlaceTile extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
                   color: cuedoTileInk.withValues(alpha: 0.14),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.place, color: cuedoTileInk),
+                child: const Icon(Icons.place, color: cuedoTileInk, size: 22),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    place.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: cuedoHeadline(size: 18, color: cuedoTileInk),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _line,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: cuedoTileInk.withValues(alpha: 0.7),
-                    ),
-                  ),
-                ],
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  place.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: cuedoHeadline(size: 18, color: cuedoTileInk),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                _line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: cuedoTileInk.withValues(alpha: 0.7),
+                ),
               ),
             ],
           ),
