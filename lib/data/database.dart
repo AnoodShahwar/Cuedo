@@ -96,6 +96,8 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // Reminders
+  Stream<List<ReminderRow>> watchAllReminders() => select(reminders).watch();
+
   Stream<List<ReminderRow>> watchReminders(String placeId) =>
       (select(reminders)
             ..where((t) => t.placeId.equals(placeId))

@@ -32,61 +32,73 @@ class PlacesScreen extends StatelessWidget {
               builder: (context, snapshot) {
                 final places = snapshot.data ?? [];
                 final active = places.isNotEmpty && (status?.watching ?? false);
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                  children: [
-                    Row(
+                return StreamBuilder<List<ReminderRow>>(
+                  stream: db.watchAllReminders(),
+                  builder: (context, remSnap) {
+                    // Unticked items per place.
+                    final toBring = <String, int>{};
+                    for (final r in remSnap.data ?? const <ReminderRow>[]) {
+                      if (r.isNote || r.done) continue;
+                      toBring[r.placeId] = (toBring[r.placeId] ?? 0) + 1;
+                    }
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
                       children: [
-                        Text('cuedo', style: cuedoHeadline(size: 22)),
-                        const SizedBox(width: 3),
-                        Container(
-                          width: 8,
-                          height: 8,
-                          margin: const EdgeInsets.only(top: 8),
-                          decoration: const BoxDecoration(
-                            color: cuedoAccent,
-                            shape: BoxShape.circle,
-                          ),
+                        Row(
+                          children: [
+                            Text('cuedo', style: cuedoHeadline(size: 22)),
+                            const SizedBox(width: 3),
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(top: 8),
+                              decoration: const BoxDecoration(
+                                color: cuedoAccent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const Spacer(),
+                            _WatchingPill(active: active),
+                          ],
                         ),
-                        const Spacer(),
-                        _WatchingPill(active: active),
-                      ],
-                    ),
-                    const SizedBox(height: 28),
-                    if (status != null && !status.allGood) ...[
-                      _Warning(
-                        status: status,
-                        onFix: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SetupScreen(),
+                        const SizedBox(height: 28),
+                        if (status != null && !status.allGood) ...[
+                          _Warning(
+                            status: status,
+                            onFix: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const SetupScreen(),
+                              ),
+                            ).then((_) => refresh()),
                           ),
-                        ).then((_) => refresh()),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-                    Text('Your places', style: cuedoHeadline(size: 38)),
-                    if (places.isEmpty) ...[
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Save a place to get reminders when you arrive or leave.',
-                        style: TextStyle(color: cuedoMuted),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    GridView.count(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 14,
-                      crossAxisSpacing: 14,
-                      childAspectRatio: 1.0,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        for (final p in places) _PlaceTile(place: p),
-                        _AddTile(onTap: () => _addPlace(context)),
+                          const SizedBox(height: 20),
+                        ],
+                        Text('Your places', style: cuedoHeadline(size: 38)),
+                        if (places.isEmpty) ...[
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Save a place to get reminders when you arrive or leave.',
+                            style: TextStyle(color: cuedoMuted),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        GridView.count(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 14,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: 1.0,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          children: [
+                            for (final p in places)
+                              _PlaceTile(place: p, toBring: toBring[p.id] ?? 0),
+                            _AddTile(onTap: () => _addPlace(context)),
+                          ],
+                        ),
                       ],
-                    ),
-                  ],
+                    );
+                  },
                 );
               },
             );
@@ -137,9 +149,11 @@ class _WatchingPill extends StatelessWidget {
 
 class _PlaceTile extends StatelessWidget {
   final PlaceRow place;
-  const _PlaceTile({required this.place});
+  final int toBring;
+  const _PlaceTile({required this.place, required this.toBring});
 
   String get _line {
+    if (toBring > 0) return '$toBring to bring';
     if (place.onArrive && place.onLeave) return 'Arrive · Leave';
     if (place.onArrive) return 'Arrive';
     if (place.onLeave) return 'Leave';
@@ -292,16 +306,16 @@ class _Warning extends StatelessWidget {
     }
     final color = serious ? cuedoDanger : cuedoAccent;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: serious ? const Color(0xFF2B1618) : cuedoAccentTint,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color),
       ),
       child: Row(
         children: [
-          Icon(Icons.warning_amber_rounded, color: color),
-          const SizedBox(width: 12),
+          Icon(Icons.warning_amber_rounded, color: color, size: 28),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,18 +323,30 @@ class _Warning extends StatelessWidget {
                 Text(
                   title,
                   style: const TextStyle(
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: cuedoInk,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   body,
-                  style: const TextStyle(fontSize: 13, color: cuedoMuted),
+                  style: const TextStyle(fontSize: 13, color: cuedoInk),
                 ),
               ],
             ),
           ),
-          TextButton(onPressed: onFix, child: const Text('Fix')),
+          const SizedBox(width: 12),
+          FilledButton(
+            onPressed: onFix,
+            style: FilledButton.styleFrom(
+              backgroundColor: color,
+              foregroundColor: cuedoTileInk,
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+            ),
+            child: const Text('Fix'),
+          ),
         ],
       ),
     );
