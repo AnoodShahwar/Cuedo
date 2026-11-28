@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:native_geofence/native_geofence.dart';
 
 import '../data/database.dart';
+import '../duplicate_check.dart';
 import '../main.dart' show geofenceTriggered;
 import '../place_style.dart';
 import '../theme.dart';
@@ -111,6 +112,15 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
         'No location yet. Turn on the phone\'s location and tap Use my '
         'location, or move the map to your place.',
       );
+      return;
+    }
+    final clash = await findDuplicate(
+      name: name,
+      latitude: _center.latitude,
+      longitude: _center.longitude,
+    );
+    if (clash != null) {
+      _snack(clash);
       return;
     }
     setState(() => _saving = true);

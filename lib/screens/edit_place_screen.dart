@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../data/database.dart';
+import '../duplicate_check.dart';
 import '../geofence_helper.dart';
 import '../place_style.dart';
 import '../theme.dart';
@@ -89,10 +90,20 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
       _snack('Add a name and pick arrive or leave');
       return;
     }
-    setState(() => _saving = true);
     final p = widget.place;
     final lat = _moved ? _center.latitude : p.latitude;
     final lng = _moved ? _center.longitude : p.longitude;
+    final clash = await findDuplicate(
+      name: name,
+      latitude: lat,
+      longitude: lng,
+      ignoreId: p.id,
+    );
+    if (clash != null) {
+      _snack(clash);
+      return;
+    }
+    setState(() => _saving = true);
     try {
       await db.updatePlace(
         p.id,
