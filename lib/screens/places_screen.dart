@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:native_geofence/native_geofence.dart';
 
 import '../app_status.dart';
 import '../data/database.dart';
@@ -8,101 +9,202 @@ import 'add_place_screen.dart';
 import 'place_detail_screen.dart';
 import 'setup_screen.dart';
 
-class PlacesScreen extends StatelessWidget {
+class PlacesScreen extends StatefulWidget {
   /// Changes when the tab is opened, so the status warning reloads.
   final int tick;
   const PlacesScreen({super.key, this.tick = 0});
 
-  void _addPlace(BuildContext context) {
+  @override
+  State<PlacesScreen> createState() => _PlacesScreenState();
+}
+
+class _PlacesScreenState extends State<PlacesScreen> {
+  final Set<String> _selected = {};
+
+  bool get _selecting => _selected.isNotEmpty;
+
+  void _addPlace() {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const AddPlaceScreen()),
     );
   }
 
+  void _toggle(String id) {
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
+
+  void _open(PlaceRow p) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlaceDetailScreen(placeId: p.id, name: p.name),
+      ),
+    );
+  }
+
+  Future<void> _deleteSelected() async {
+    final ids = _selected.toList();
+    final n = ids.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(n == 1 ? 'Delete this place?' : 'Delete $n places?'),
+        content: const Text(
+          'They and their reminders will be removed, and Cuedo will stop '
+          'watching them.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    for (final id in ids) {
+      try {
+        await NativeGeofenceManager.instance.removeGeofenceById(id);
+      } catch (_) {
+        // The geofence may already be gone. Deleting the place still goes on.
+      }
+      await db.deletePlace(id);
+    }
+    if (mounted) setState(_selected.clear);
+  }
+
+  Widget _topBar(bool active) {
+    if (_selecting) {
+      return Row(
+        children: [
+          IconButton(
+            tooltip: 'Cancel',
+            icon: const Icon(Icons.close),
+            onPressed: () => setState(_selected.clear),
+          ),
+          const SizedBox(width: 4),
+          Text('${_selected.length} selected', style: cuedoHeadline(size: 20)),
+          const Spacer(),
+          FilledButton(
+            onPressed: _deleteSelected,
+            style: FilledButton.styleFrom(
+              backgroundColor: cuedoDanger,
+              foregroundColor: cuedoTileInk,
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Text('cuedo', style: cuedoHeadline(size: 22)),
+        const SizedBox(width: 3),
+        Container(
+          width: 8,
+          height: 8,
+          margin: const EdgeInsets.only(top: 8),
+          decoration: const BoxDecoration(
+            color: cuedoAccent,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const Spacer(),
+        _WatchingPill(active: active),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: StatusBuilder(
-          refreshKey: tick,
-          builder: (context, status, refresh) {
-            return StreamBuilder<List<PlaceRow>>(
-              stream: db.watchPlaces(),
-              builder: (context, snapshot) {
-                final places = snapshot.data ?? [];
-                final active = places.isNotEmpty && (status?.watching ?? false);
-                return StreamBuilder<List<ReminderRow>>(
-                  stream: db.watchAllReminders(),
-                  builder: (context, remSnap) {
-                    // Unticked items per place.
-                    final toBring = <String, int>{};
-                    for (final r in remSnap.data ?? const <ReminderRow>[]) {
-                      if (r.isNote || r.done) continue;
-                      toBring[r.placeId] = (toBring[r.placeId] ?? 0) + 1;
-                    }
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                      children: [
-                        Row(
-                          children: [
-                            Text('cuedo', style: cuedoHeadline(size: 22)),
-                            const SizedBox(width: 3),
-                            Container(
-                              width: 8,
-                              height: 8,
-                              margin: const EdgeInsets.only(top: 8),
-                              decoration: const BoxDecoration(
-                                color: cuedoAccent,
-                                shape: BoxShape.circle,
-                              ),
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selected.clear);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: StatusBuilder(
+            refreshKey: widget.tick,
+            builder: (context, status, refresh) {
+              return StreamBuilder<List<PlaceRow>>(
+                stream: db.watchPlaces(),
+                builder: (context, snapshot) {
+                  final places = snapshot.data ?? [];
+                  final active =
+                      places.isNotEmpty && (status?.watching ?? false);
+                  return StreamBuilder<List<ReminderRow>>(
+                    stream: db.watchAllReminders(),
+                    builder: (context, remSnap) {
+                      // Unticked items per place.
+                      final toBring = <String, int>{};
+                      for (final r in remSnap.data ?? const <ReminderRow>[]) {
+                        if (r.isNote || r.done) continue;
+                        toBring[r.placeId] = (toBring[r.placeId] ?? 0) + 1;
+                      }
+                      return ListView(
+                        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                        children: [
+                          _topBar(active),
+                          const SizedBox(height: 28),
+                          if (status != null && !status.allGood) ...[
+                            _Warning(
+                              status: status,
+                              onFix: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const SetupScreen(),
+                                ),
+                              ).then((_) => refresh()),
                             ),
-                            const Spacer(),
-                            _WatchingPill(active: active),
+                            const SizedBox(height: 20),
                           ],
-                        ),
-                        const SizedBox(height: 28),
-                        if (status != null && !status.allGood) ...[
-                          _Warning(
-                            status: status,
-                            onFix: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const SetupScreen(),
-                              ),
-                            ).then((_) => refresh()),
-                          ),
+                          Text('Your places', style: cuedoHeadline(size: 38)),
+                          if (places.isEmpty) ...[
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Save a place to get reminders when you arrive or leave.',
+                              style: TextStyle(color: cuedoMuted),
+                            ),
+                          ],
                           const SizedBox(height: 20),
-                        ],
-                        Text('Your places', style: cuedoHeadline(size: 38)),
-                        if (places.isEmpty) ...[
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Save a place to get reminders when you arrive or leave.',
-                            style: TextStyle(color: cuedoMuted),
+                          GridView.count(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 14,
+                            crossAxisSpacing: 14,
+                            childAspectRatio: 1.0,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            children: [
+                              for (final p in places)
+                                _PlaceTile(
+                                  place: p,
+                                  toBring: toBring[p.id] ?? 0,
+                                  selected: _selected.contains(p.id),
+                                  onTap: () =>
+                                      _selecting ? _toggle(p.id) : _open(p),
+                                  onLongPress: () => _toggle(p.id),
+                                ),
+                              if (!_selecting) _AddTile(onTap: _addPlace),
+                            ],
                           ),
                         ],
-                        const SizedBox(height: 20),
-                        GridView.count(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 14,
-                          crossAxisSpacing: 14,
-                          childAspectRatio: 1.0,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          children: [
-                            for (final p in places)
-                              _PlaceTile(place: p, toBring: toBring[p.id] ?? 0),
-                            _AddTile(onTap: () => _addPlace(context)),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                );
-              },
-            );
-          },
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -150,7 +252,16 @@ class _WatchingPill extends StatelessWidget {
 class _PlaceTile extends StatelessWidget {
   final PlaceRow place;
   final int toBring;
-  const _PlaceTile({required this.place, required this.toBring});
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  const _PlaceTile({
+    required this.place,
+    required this.toBring,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+  });
 
   String get _line {
     if (toBring > 0) return '$toBring to bring';
@@ -162,59 +273,67 @@ class _PlaceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: placeColor(place.colorIndex),
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
+    return Container(
+      foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                PlaceDetailScreen(placeId: place.id, name: place.name),
-          ),
+        border: Border.all(
+          color: selected ? cuedoInk : Colors.transparent,
+          width: 3,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: cuedoTileInk.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  placeIcon(place.iconIndex),
-                  color: cuedoTileInk,
-                  size: 22,
-                ),
-              ),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.bottomLeft,
-                  child: Text(
-                    place.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: cuedoHeadline(size: 18, color: cuedoTileInk),
+      ),
+      child: Material(
+        color: placeColor(place.colorIndex),
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: cuedoTileInk.withValues(
+                      alpha: selected ? 1.0 : 0.14,
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    selected ? Icons.check : placeIcon(place.iconIndex),
+                    color: selected
+                        ? placeColor(place.colorIndex)
+                        : cuedoTileInk,
+                    size: 22,
                   ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _line,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: cuedoTileInk.withValues(alpha: 0.7),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Text(
+                      place.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: cuedoHeadline(size: 18, color: cuedoTileInk),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  _line,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: cuedoTileInk.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
