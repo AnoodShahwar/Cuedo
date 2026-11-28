@@ -52,9 +52,12 @@ class _PlacesScreenState extends State<PlacesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(n == 1 ? 'Delete this place?' : 'Delete $n places?'),
-        content: const Text(
-          'They and their reminders will be removed, and Cuedo will stop '
-          'watching them.',
+        content: Text(
+          n == 1
+              ? 'This place and its reminders will be removed, and Cuedo will '
+                    'stop watching it.'
+              : 'These places and their reminders will be removed, and Cuedo '
+                    'will stop watching them.',
         ),
         actions: [
           TextButton(
