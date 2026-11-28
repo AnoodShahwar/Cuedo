@@ -79,6 +79,8 @@ class AppDatabase extends _$AppDatabase {
     required bool onLeave,
     int? iconIndex,
     int? colorIndex,
+    double? latitude,
+    double? longitude,
   }) => (update(places)..where((t) => t.id.equals(id))).write(
     PlacesCompanion(
       name: Value(name),
@@ -87,6 +89,8 @@ class AppDatabase extends _$AppDatabase {
       onLeave: Value(onLeave),
       iconIndex: iconIndex == null ? const Value.absent() : Value(iconIndex),
       colorIndex: colorIndex == null ? const Value.absent() : Value(colorIndex),
+      latitude: latitude == null ? const Value.absent() : Value(latitude),
+      longitude: longitude == null ? const Value.absent() : Value(longitude),
     ),
   );
 

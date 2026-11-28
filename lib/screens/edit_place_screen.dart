@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../data/database.dart';
 import '../geofence_helper.dart';
@@ -20,7 +23,13 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
   late bool _onLeave;
   late int _icon;
   late int _color;
+  late LatLng _center;
+  bool _moved = false;
   bool _saving = false;
+  final _mapController = MapController();
+
+  // 1.0 = full brightness, lower = darker.
+  static const _mapBrightness = 0.8;
 
   static const _label = TextStyle(
     fontSize: 12,
@@ -38,24 +47,52 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
     _onLeave = widget.place.onLeave;
     _icon = widget.place.iconIndex;
     _color = widget.place.colorIndex;
+    _center = LatLng(widget.place.latitude, widget.place.longitude);
   }
 
   @override
   void dispose() {
     _name.dispose();
+    _mapController.dispose();
     super.dispose();
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _goToMe() async {
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      if (!mounted) return;
+      final here = LatLng(pos.latitude, pos.longitude);
+      _mapController.move(here, 17);
+      setState(() {
+        _center = here;
+        _moved = true;
+      });
+    } catch (_) {
+      _snack('Could not get your location. Is the phone\'s location on?');
+    }
   }
 
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty || (!_onArrive && !_onLeave)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a name and pick arrive or leave')),
-      );
+      _snack('Add a name and pick arrive or leave');
       return;
     }
     setState(() => _saving = true);
     final p = widget.place;
+    final lat = _moved ? _center.latitude : p.latitude;
+    final lng = _moved ? _center.longitude : p.longitude;
     try {
       await db.updatePlace(
         p.id,
@@ -65,29 +102,87 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
         onLeave: _onLeave,
         iconIndex: _icon,
         colorIndex: _color,
+        latitude: lat,
+        longitude: lng,
       );
       try {
         await registerPlaceGeofence(
           id: p.id,
-          latitude: p.latitude,
-          longitude: p.longitude,
+          latitude: lat,
+          longitude: lng,
           radius: _radius,
           onArrive: _onArrive,
           onLeave: _onLeave,
         );
       } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Saved, but the geofence could not be updated'),
-            ),
-          );
-        }
+        _snack('Saved, but the geofence could not be updated');
       }
       if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      _snack('Could not save: $e');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _buildMap() {
+    const b = _mapBrightness;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: 260,
+        child: Stack(
+          children: [
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _center,
+                initialZoom: 17,
+                onPositionChanged: (camera, hasGesture) {
+                  setState(() {
+                    _center = camera.center;
+                    if (hasGesture) _moved = true;
+                  });
+                },
+              ),
+              children: [
+                ColorFiltered(
+                  colorFilter: ColorFilter.matrix(<double>[
+                    0.2126 * b, 0.7152 * b, 0.0722 * b, 0, 0, //
+                    0.2126 * b, 0.7152 * b, 0.0722 * b, 0, 0,
+                    0.2126 * b, 0.7152 * b, 0.0722 * b, 0, 0,
+                    0, 0, 0, 1, 0,
+                  ]),
+                  child: TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.example.cuedo',
+                  ),
+                ),
+                CircleLayer(
+                  circles: [
+                    CircleMarker(
+                      point: _center,
+                      radius: _radius,
+                      useRadiusInMeter: true,
+                      color: cuedoAccent.withValues(alpha: 0.16),
+                      borderColor: cuedoAccent,
+                      borderStrokeWidth: 3,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 44),
+                child: Icon(Icons.place, size: 44, color: cuedoAccent),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _iconPicker() {
@@ -148,71 +243,89 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Edit place')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+      body: Column(
         children: [
-          const Text('NAME', style: _label),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.sentences,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+            child: _buildMap(),
           ),
-          const SizedBox(height: 22),
-          const Text('ICON', style: _label),
-          const SizedBox(height: 8),
-          _iconPicker(),
-          const SizedBox(height: 22),
-          const Text('COLOUR', style: _label),
-          const SizedBox(height: 8),
-          _colorPicker(),
-          const SizedBox(height: 22),
-          const Text('RADIUS', style: _label),
-          const SizedBox(height: 8),
-          SegmentedButton<double>(
-            showSelectedIcon: false,
-            segments: [
-              for (final r in sizes)
-                ButtonSegment(value: r, label: Text('${r.round()} m')),
-            ],
-            selected: {_radius},
-            onSelectionChanged: (s) => setState(() => _radius = s.first),
-            style: SegmentedButton.styleFrom(
-              backgroundColor: cuedoRaised,
-              foregroundColor: cuedoMuted,
-              selectedBackgroundColor: cuedoAccent,
-              selectedForegroundColor: cuedoOnAccent,
-              side: BorderSide.none,
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+              children: [
+                const Text(
+                  'Drag the map to move the pin.',
+                  style: TextStyle(fontSize: 13, color: cuedoMuted),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _goToMe,
+                    child: const Text('Use my location'),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const Text('NAME', style: _label),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.sentences,
+                ),
+                const SizedBox(height: 22),
+                const Text('ICON', style: _label),
+                const SizedBox(height: 8),
+                _iconPicker(),
+                const SizedBox(height: 22),
+                const Text('COLOUR', style: _label),
+                const SizedBox(height: 8),
+                _colorPicker(),
+                const SizedBox(height: 22),
+                const Text('RADIUS', style: _label),
+                const SizedBox(height: 8),
+                SegmentedButton<double>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final r in sizes)
+                      ButtonSegment(value: r, label: Text('${r.round()} m')),
+                  ],
+                  selected: {_radius},
+                  onSelectionChanged: (s) => setState(() => _radius = s.first),
+                  style: SegmentedButton.styleFrom(
+                    backgroundColor: cuedoRaised,
+                    foregroundColor: cuedoMuted,
+                    selectedBackgroundColor: cuedoAccent,
+                    selectedForegroundColor: cuedoOnAccent,
+                    side: BorderSide.none,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const Text('ALERT ME WHEN I', style: _label),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Arrive',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  value: _onArrive,
+                  onChanged: (v) => setState(() => _onArrive = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Leave',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  value: _onLeave,
+                  onChanged: (v) => setState(() => _onLeave = v),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'Saving...' : 'Save changes'),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 22),
-          const Text('ALERT ME WHEN I', style: _label),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Arrive',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            value: _onArrive,
-            onChanged: (v) => setState(() => _onArrive = v),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Leave',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            value: _onLeave,
-            onChanged: (v) => setState(() => _onLeave = v),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'To move a place, delete it and add it again.',
-            style: TextStyle(fontSize: 13, color: cuedoMuted),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Saving...' : 'Save changes'),
           ),
         ],
       ),
