@@ -31,6 +31,9 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   final _sheetController = DraggableScrollableController();
   LatLng _center = const LatLng(24.8607, 67.0011); // Karachi, until we find you
 
+  // False until we have a real position: from GPS, or the user moving the map.
+  bool _locationKnown = false;
+
   static const _minExtent = 0.12;
   static const _midExtent = 0.58;
   static const _maxExtent = 0.86;
@@ -60,6 +63,13 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
     super.dispose();
   }
 
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _goToMe({bool quiet = false}) async {
     try {
       final pos = await Geolocator.getCurrentPosition(
@@ -70,12 +80,13 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
       if (!mounted) return;
       final here = LatLng(pos.latitude, pos.longitude);
       _mapController.move(here, 17);
-      setState(() => _center = here);
+      setState(() {
+        _center = here;
+        _locationKnown = true;
+      });
     } catch (_) {
-      if (!quiet && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not get your location')),
-        );
+      if (!quiet) {
+        _snack('Could not get your location. Is the phone\'s location on?');
       }
     }
   }
@@ -92,8 +103,13 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   Future<void> _save() async {
     final name = _nameController.text.trim();
     if (name.isEmpty || (!_onArrive && !_onLeave)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a name and pick arrive or leave')),
+      _snack('Add a name and pick arrive or leave');
+      return;
+    }
+    if (!_locationKnown) {
+      _snack(
+        'No location yet. Turn on the phone\'s location and tap Use my '
+        'location, or move the map to your place.',
       );
       return;
     }
@@ -114,28 +130,42 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
           colorIndex: Value(_color),
         ),
       );
-      await NativeGeofenceManager.instance.createGeofence(
-        Geofence(
-          id: id,
-          location: Location(
-            latitude: position.latitude,
-            longitude: position.longitude,
+      var geofenceOk = true;
+      try {
+        await NativeGeofenceManager.instance.createGeofence(
+          Geofence(
+            id: id,
+            location: Location(
+              latitude: position.latitude,
+              longitude: position.longitude,
+            ),
+            radiusMeters: _radius,
+            triggers: {
+              if (_onArrive) GeofenceEvent.enter,
+              if (_onLeave) GeofenceEvent.exit,
+            },
+            iosSettings: IosGeofenceSettings(initialTrigger: false),
+            androidSettings: AndroidGeofenceSettings(
+              initialTriggers: {if (_onArrive) GeofenceEvent.enter},
+              notificationResponsiveness: const Duration(seconds: 30),
+            ),
           ),
-          radiusMeters: _radius,
-          triggers: {
-            if (_onArrive) GeofenceEvent.enter,
-            if (_onLeave) GeofenceEvent.exit,
-          },
-          iosSettings: IosGeofenceSettings(initialTrigger: false),
-          androidSettings: AndroidGeofenceSettings(
-            initialTriggers: {if (_onArrive) GeofenceEvent.enter},
-            notificationResponsiveness: const Duration(seconds: 30),
-          ),
-        ),
-        geofenceTriggered,
-      );
+          geofenceTriggered,
+        );
+      } catch (_) {
+        geofenceOk = false;
+      }
       WatchControl.ensureRunning();
-      if (mounted) Navigator.pop(context);
+      if (!mounted) return;
+      if (!geofenceOk) {
+        _snack(
+          'Saved, but Android could not set up its location alert. '
+          'Is the phone\'s location on?',
+        );
+      }
+      Navigator.pop(context);
+    } catch (e) {
+      _snack('Could not save: $e');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -151,7 +181,10 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
             initialCenter: _center,
             initialZoom: 16,
             onPositionChanged: (camera, hasGesture) {
-              setState(() => _center = camera.center);
+              setState(() {
+                _center = camera.center;
+                if (hasGesture) _locationKnown = true;
+              });
             },
           ),
           children: [
