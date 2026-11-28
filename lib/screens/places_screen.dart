@@ -178,13 +178,15 @@ class _PlaceTile extends StatelessWidget {
                   size: 22,
                 ),
               ),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  place.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: cuedoHeadline(size: 18, color: cuedoTileInk),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Text(
+                    place.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: cuedoHeadline(size: 18, color: cuedoTileInk),
+                  ),
                 ),
               ),
               const SizedBox(height: 2),
