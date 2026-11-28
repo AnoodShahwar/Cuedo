@@ -20,8 +20,17 @@ class PlacesScreen extends StatefulWidget {
 
 class _PlacesScreenState extends State<PlacesScreen> {
   final Set<String> _selected = {};
+  final _searchController = TextEditingController();
+  String _query = '';
 
   bool get _selecting => _selected.isNotEmpty;
+  bool get _searching => _query.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _addPlace() {
     Navigator.push(
@@ -43,6 +52,18 @@ class _PlacesScreenState extends State<PlacesScreen> {
         builder: (_) => PlaceDetailScreen(placeId: p.id, name: p.name),
       ),
     );
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() {
+      _query = value;
+      _selected.clear();
+    });
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _onSearchChanged('');
   }
 
   Future<void> _deleteSelected() async {
@@ -127,6 +148,26 @@ class _PlacesScreenState extends State<PlacesScreen> {
     );
   }
 
+  Widget _searchBox() {
+    return TextField(
+      controller: _searchController,
+      onChanged: _onSearchChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'Search your places',
+        prefixIcon: const Icon(Icons.search, color: cuedoMuted),
+        suffixIcon: _query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear',
+                icon: const Icon(Icons.close, color: cuedoMuted),
+                onPressed: _clearSearch,
+              ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -145,6 +186,12 @@ class _PlacesScreenState extends State<PlacesScreen> {
                   final places = snapshot.data ?? [];
                   final active =
                       places.isNotEmpty && (status?.watching ?? false);
+                  final q = _query.trim().toLowerCase();
+                  final shown = q.isEmpty
+                      ? places
+                      : places
+                            .where((p) => p.name.toLowerCase().contains(q))
+                            .toList();
                   return StreamBuilder<List<ReminderRow>>(
                     stream: db.watchAllReminders(),
                     builder: (context, remSnap) {
@@ -178,28 +225,43 @@ class _PlacesScreenState extends State<PlacesScreen> {
                               'Save a place to get reminders when you arrive or leave.',
                               style: TextStyle(color: cuedoMuted),
                             ),
+                          ] else ...[
+                            const SizedBox(height: 16),
+                            _searchBox(),
                           ],
                           const SizedBox(height: 20),
-                          GridView.count(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 14,
-                            crossAxisSpacing: 14,
-                            childAspectRatio: 1.0,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: [
-                              for (final p in places)
-                                _PlaceTile(
-                                  place: p,
-                                  toBring: toBring[p.id] ?? 0,
-                                  selected: _selected.contains(p.id),
-                                  onTap: () =>
-                                      _selecting ? _toggle(p.id) : _open(p),
-                                  onLongPress: () => _toggle(p.id),
+                          if (_searching && shown.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text(
+                                  'No places match',
+                                  style: TextStyle(color: cuedoMuted),
                                 ),
-                              if (!_selecting) _AddTile(onTap: _addPlace),
-                            ],
-                          ),
+                              ),
+                            )
+                          else
+                            GridView.count(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 14,
+                              crossAxisSpacing: 14,
+                              childAspectRatio: 1.0,
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              children: [
+                                if (!_selecting && !_searching)
+                                  _AddTile(onTap: _addPlace),
+                                for (final p in shown)
+                                  _PlaceTile(
+                                    place: p,
+                                    toBring: toBring[p.id] ?? 0,
+                                    selected: _selected.contains(p.id),
+                                    onTap: () =>
+                                        _selecting ? _toggle(p.id) : _open(p),
+                                    onLongPress: () => _toggle(p.id),
+                                  ),
+                              ],
+                            ),
                         ],
                       );
                     },
