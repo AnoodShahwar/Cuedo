@@ -54,7 +54,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   _StatusRow(
                     icon: Icons.my_location,
-                    title: 'Location all the time',
+                    title: 'Always-on location',
                     ok: s?.locationAlways,
                     hint: 'Needed so alerts work when the app is closed.',
                     onFix: () => fix(AppActions.fixAlways),
@@ -90,17 +90,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     running: s?.watching ?? false,
                     canStart: s?.locationAlways ?? false,
                     refresh: refresh,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              const _Heading('FAMILY'),
-              const _Group(
-                children: [
-                  _InfoRow(
-                    Icons.people_outline,
-                    'Notify family',
-                    'Coming soon',
                   ),
                 ],
               ),
@@ -283,30 +272,8 @@ class _WatchRow extends StatelessWidget {
         'Keep Cuedo running',
         style: TextStyle(fontWeight: FontWeight.w600, color: cuedoInk),
       ),
-      subtitle: const Text(
-        'Checks your location every minute so alerts are not missed. '
-        'Shows a notification.',
-      ),
+      subtitle: const Text('Checks your location every minute.'),
       trailing: Switch(value: running, onChanged: (v) => _toggle(context, v)),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String value;
-  const _InfoRow(this.icon, this.title, this.value);
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: _Circle(icon),
-      title: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.w600, color: cuedoInk),
-      ),
-      trailing: Text(value, style: const TextStyle(color: cuedoMuted)),
     );
   }
 }
