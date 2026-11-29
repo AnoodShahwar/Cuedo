@@ -58,11 +58,17 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   static const _maxExtent = 0.86;
   double _extent = _midExtent;
 
+  // Nominatim asks every app to say who it is.
+  static const _userAgent = 'Cuedo/1.0 (https://github.com/AnoodShahwar/cuedo)';
+
   // 1.0 = full brightness, lower = darker. Tune this one number.
   static const _mapBrightness = 0.8;
 
-  // Nominatim asks every app to say who it is.
-  static const _userAgent = 'Cuedo/1.0 (https://github.com/AnoodShahwar/cuedo)';
+  // Only search inside this country. Use '' to search the whole world.
+  static const _searchCountry = 'pk';
+
+  // Language of the result names.
+  static const _searchLanguage = 'en';
 
   static const _label = TextStyle(
     fontSize: 12,
@@ -139,6 +145,8 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
         'q': q,
         'format': 'jsonv2',
         'limit': '5',
+        'accept-language': _searchLanguage,
+        if (_searchCountry.isNotEmpty) 'countrycodes': _searchCountry,
       });
       final res = await http
           .get(uri, headers: {'User-Agent': _userAgent})
