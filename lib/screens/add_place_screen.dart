@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:native_geofence/native_geofence.dart';
 
@@ -12,6 +15,15 @@ import '../main.dart' show geofenceTriggered;
 import '../place_style.dart';
 import '../theme.dart';
 import '../watch_control.dart';
+
+// One search result from Nominatim.
+class _Hit {
+  final String title;
+  final String subtitle;
+  final double lat;
+  final double lon;
+  const _Hit(this.title, this.subtitle, this.lat, this.lon);
+}
 
 class AddPlaceScreen extends StatefulWidget {
   const AddPlaceScreen({super.key});
@@ -27,13 +39,19 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   int _icon = 0;
   int _color = 0;
   final _nameController = TextEditingController();
+  final _searchController = TextEditingController();
   bool _saving = false;
   final _mapController = MapController();
   final _sheetController = DraggableScrollableController();
   LatLng _center = const LatLng(24.8607, 67.0011); // Karachi, until we find you
 
-  // False until we have a real position: from GPS, or the user moving the map.
+  // False until we have a real position: from GPS, search, or moving the map.
   bool _locationKnown = false;
+
+  // Address search
+  List<_Hit> _hits = [];
+  bool _searching = false;
+  String? _searchMessage;
 
   static const _minExtent = 0.12;
   static const _midExtent = 0.58;
@@ -42,6 +60,9 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
 
   // 1.0 = full brightness, lower = darker. Tune this one number.
   static const _mapBrightness = 0.8;
+
+  // Nominatim asks every app to say who it is.
+  static const _userAgent = 'Cuedo/1.0 (https://github.com/AnoodShahwar/cuedo)';
 
   static const _label = TextStyle(
     fontSize: 12,
@@ -59,6 +80,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _searchController.dispose();
     _mapController.dispose();
     _sheetController.dispose();
     super.dispose();
@@ -101,6 +123,81 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
     );
   }
 
+  // ---- address search ----
+
+  Future<void> _search() async {
+    final q = _searchController.text.trim();
+    if (q.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _searching = true;
+      _hits = [];
+      _searchMessage = null;
+    });
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+        'q': q,
+        'format': 'jsonv2',
+        'limit': '5',
+      });
+      final res = await http
+          .get(uri, headers: {'User-Agent': _userAgent})
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      if (res.statusCode != 200) {
+        setState(() => _searchMessage = 'Search is busy. Try again soon.');
+        return;
+      }
+      final list = jsonDecode(res.body) as List<dynamic>;
+      final hits = <_Hit>[];
+      for (final item in list) {
+        final m = item as Map<String, dynamic>;
+        final lat = double.tryParse('${m['lat']}');
+        final lon = double.tryParse('${m['lon']}');
+        if (lat == null || lon == null) continue;
+        final full = '${m['display_name'] ?? ''}';
+        final parts = full.split(', ');
+        final name = '${m['name'] ?? ''}'.trim();
+        final title = name.isNotEmpty
+            ? name
+            : (parts.isNotEmpty && parts.first.isNotEmpty
+                  ? parts.first
+                  : 'Unnamed place');
+        final subtitle = parts.length > 1 ? parts.sublist(1).join(', ') : '';
+        hits.add(_Hit(title, subtitle, lat, lon));
+      }
+      setState(() {
+        _hits = hits;
+        if (hits.isEmpty) {
+          _searchMessage = 'No results. Try another name, or drag the map.';
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _searchMessage = 'Search needs internet.');
+      }
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  void _pickHit(_Hit hit) {
+    final spot = LatLng(hit.lat, hit.lon);
+    _mapController.move(spot, 17);
+    if (_nameController.text.trim().isEmpty) {
+      _nameController.text = hit.title;
+    }
+    setState(() {
+      _center = spot;
+      _locationKnown = true;
+      _hits = [];
+      _searchMessage = null;
+    });
+    _animateSheet(_midExtent);
+  }
+
+  // ---- saving ----
+
   Future<void> _save() async {
     final name = _nameController.text.trim();
     if (name.isEmpty || (!_onArrive && !_onLeave)) {
@@ -109,8 +206,8 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
     }
     if (!_locationKnown) {
       _snack(
-        'No location yet. Turn on the phone\'s location and tap Use my '
-        'location, or move the map to your place.',
+        'No location yet. Search for the place, tap Use my location, or '
+        'move the map to your place.',
       );
       return;
     }
@@ -234,6 +331,66 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
     );
   }
 
+  Widget _searchSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => _search(),
+          onTap: () => _animateSheet(_maxExtent),
+          decoration: InputDecoration(
+            hintText: 'Search an address or place',
+            prefixIcon: const Icon(Icons.search, color: cuedoMuted),
+            suffixIcon: _searching
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: 'Search',
+                    icon: const Icon(Icons.arrow_forward, color: cuedoAccent),
+                    onPressed: _search,
+                  ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+        ),
+        if (_searchMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _searchMessage!,
+              style: const TextStyle(fontSize: 13, color: cuedoMuted),
+            ),
+          ),
+        for (final h in _hits)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.place_outlined, color: cuedoAccent),
+            title: Text(
+              h.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: h.subtitle.isEmpty
+                ? null
+                : Text(
+                    h.subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            onTap: () => _pickHit(h),
+          ),
+      ],
+    );
+  }
+
   Widget _iconPicker() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -329,6 +486,8 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            _searchSection(),
+            const SizedBox(height: 18),
             const Text('NAME', style: _label),
             const SizedBox(height: 8),
             TextField(
