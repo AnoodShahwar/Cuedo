@@ -246,7 +246,7 @@ Future<void> showAlert(String title, AlertText text, {int id = 1}) async {
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(
     const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      android: AndroidInitializationSettings('ic_stat_cuedo'),
     ),
   );
   final details = NotificationDetails(
@@ -318,7 +318,7 @@ Future<void> main() async {
     ),
   );
   const settings = InitializationSettings(
-    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    android: AndroidInitializationSettings('ic_stat_cuedo'),
   );
   await notificationsPlugin.initialize(settings);
   await NativeGeofenceManager.instance.initialize();
@@ -498,6 +498,7 @@ class _PermissionScreenState extends State<PermissionScreen>
         'arrivals',
         'Arrivals',
         channelDescription: 'Arrival and reminder alerts',
+        color: cuedoAccent,
         importance: Importance.max,
         priority: Priority.high,
       ),
