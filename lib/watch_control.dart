@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +29,10 @@ class WatchControl {
       serviceTypes: [ForegroundServiceTypes.location],
       notificationTitle: 'Cuedo is watching your places',
       notificationText: 'Tap to open Cuedo',
+      notificationIcon: const NotificationIcon(
+        metaDataName: 'com.example.cuedo.NOTIFICATION_ICON',
+        backgroundColor: Color(0xFFFFB547),
+      ),
       callback: startCallback,
     );
   }

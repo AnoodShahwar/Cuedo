@@ -40,6 +40,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Small icon for the "Cuedo is watching" notification -->
+        <meta-data
+            android:name="com.example.cuedo.NOTIFICATION_ICON"
+            android:resource="@drawable/ic_stat_cuedo" />
     <!-- Used by plugin: native_geofence -->
 <receiver android:name="com.chunkytofustudios.native_geofence.receivers.NativeGeofenceBroadcastReceiver"
           android:exported="true"/>
