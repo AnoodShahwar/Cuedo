@@ -79,6 +79,7 @@ class _EditPlaceScreenState extends State<EditPlaceScreen> {
         _center = here;
         _moved = true;
       });
+      _snack('Location applied. The pin is where you are.');
     } catch (_) {
       _snack('Could not get your location. Is the phone\'s location on?');
     }

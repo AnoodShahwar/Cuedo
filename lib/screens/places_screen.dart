@@ -5,6 +5,7 @@ import '../app_status.dart';
 import '../data/database.dart';
 import '../place_style.dart';
 import '../theme.dart';
+import '../watch_control.dart';
 import 'add_place_screen.dart';
 import 'place_detail_screen.dart';
 import 'setup_screen.dart';
@@ -30,6 +31,13 @@ class _PlacesScreenState extends State<PlacesScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _addPlace() {
@@ -64,6 +72,41 @@ class _PlacesScreenState extends State<PlacesScreen> {
   void _clearSearch() {
     _searchController.clear();
     _onSearchChanged('');
+  }
+
+  Future<void> _onPillTap(
+    AppStatus? status,
+    int placeCount,
+    Future<void> Function() refresh,
+  ) async {
+    if (status == null) return;
+    if (status.watching) {
+      _snack(
+        placeCount == 0
+            ? 'Cuedo is running. Add a place to start watching it.'
+            : 'Cuedo is watching your places. You can turn it off in '
+                  'Settings.',
+      );
+      return;
+    }
+    if (placeCount == 0) {
+      _snack('Add a place first.');
+      return;
+    }
+    if (!status.locationAlways) {
+      _snack('Allow location all the time first.');
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const SetupScreen()),
+      );
+      await refresh();
+      return;
+    }
+    await WatchControl.setEnabled(true);
+    await WatchControl.start();
+    await Future.delayed(const Duration(milliseconds: 500));
+    await refresh();
+    _snack('Cuedo is now watching your places.');
   }
 
   Future<void> _deleteSelected() async {
@@ -104,7 +147,7 @@ class _PlacesScreenState extends State<PlacesScreen> {
     if (mounted) setState(_selected.clear);
   }
 
-  Widget _topBar(bool active) {
+  Widget _topBar(bool active, VoidCallback onPillTap) {
     if (_selecting) {
       return Row(
         children: [
@@ -143,7 +186,7 @@ class _PlacesScreenState extends State<PlacesScreen> {
           ),
         ),
         const Spacer(),
-        _WatchingPill(active: active),
+        _WatchingPill(active: active, onTap: onPillTap),
       ],
     );
   }
@@ -204,7 +247,10 @@ class _PlacesScreenState extends State<PlacesScreen> {
                       return ListView(
                         padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
                         children: [
-                          _topBar(active),
+                          _topBar(
+                            active,
+                            () => _onPillTap(status, places.length, refresh),
+                          ),
                           const SizedBox(height: 28),
                           if (status != null && !status.allGood) ...[
                             _Warning(
@@ -278,37 +324,42 @@ class _PlacesScreenState extends State<PlacesScreen> {
 
 class _WatchingPill extends StatelessWidget {
   final bool active;
-  const _WatchingPill({required this.active});
+  final VoidCallback onTap;
+  const _WatchingPill({required this.active, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: cuedoSurface,
+    return Material(
+      color: cuedoSurface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
         borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: active ? cuedoOk : cuedoMuted,
-              shape: BoxShape.circle,
-            ),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: active ? cuedoOk : cuedoMuted,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                active ? 'Watching' : 'Not watching',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: cuedoInk,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Text(
-            active ? 'Watching' : 'Not watching',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: cuedoInk,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

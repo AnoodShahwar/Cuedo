@@ -113,6 +113,7 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
         _center = here;
         _locationKnown = true;
       });
+      if (!quiet) _snack('Location applied. The pin is where you are.');
     } catch (_) {
       if (!quiet) {
         _snack('Could not get your location. Is the phone\'s location on?');
